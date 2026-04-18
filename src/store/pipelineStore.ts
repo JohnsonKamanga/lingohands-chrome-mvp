@@ -1,21 +1,70 @@
-// Zustand Pipeline Store
-// Placeholder for LingoHands MVP build system
+// Zustand// Pipeline Store - Zustand Store
+// LingoHands MVP - Manages ML pipeline status, errors, and model download progress
 
 import { create } from 'zustand';
 
+export type PipelineStatus = 'idle' | 'loading' | 'running' | 'error';
+
 interface PipelineState {
-  status: 'idle' | 'loading' | 'running' | 'error';
+  status: PipelineStatus;
   errorMessage?: string;
-  progress: number;
-  setStatus: (status: PipelineState['status']) => void;
-  setError: (message: string) => void;
-  setProgress: (progress: number) => void;
+  modelDownloadProgress: number;
+  setStatus: (status: PipelineStatus) => void;
+  setError: (error: string) => void;
+  clearError: () => void;
+  updateProgress: (progress: number) => void;
+  resetPipeline: () => void;
 }
 
-export const usePipelineStore = create<PipelineState>((set) => ({
+export const usePipelineStore = create<PipelineState>((set, get) => ({
   status: 'idle',
-  progress: 0,
-  setStatus: (status) => set({ status }),
-  setError: (errorMessage) => set({ status: 'error', errorMessage }),
-  setProgress: (progress) => set({ progress }),
+  modelDownloadProgress: 0,
+  
+  setStatus: (status) => {
+    const currentStatus = get().status;
+    console.log(`PipelineStore: Status change ${currentStatus} -> ${status}`);
+    
+    set((state) => ({
+      ...state,
+      status,
+      errorMessage: status === 'error' ? state.errorMessage : undefined,
+    }));
+  },
+  
+  setError: (errorMessage) => {
+    console.error('PipelineStore: Setting error:', errorMessage);
+    set((state) => ({
+      ...state,
+      status: 'error',
+      errorMessage,
+    }));
+  },
+  
+  clearError: () => {
+    console.log('PipelineStore: Clearing error, returning to idle');
+    set((state) => ({
+      ...state,
+      status: 'idle',
+      errorMessage: undefined,
+    }));
+  },
+  
+  updateProgress: (modelDownloadProgress) => {
+    const clampedProgress = Math.max(0, Math.min(100, modelDownloadProgress));
+    console.log(`PipelineStore: Update progress ${clampedProgress}%`);
+    
+    set((state) => ({
+      ...state,
+      modelDownloadProgress: clampedProgress,
+    }));
+  },
+  
+  resetPipeline: () => {
+    console.log('PipelineStore: Resetting pipeline to idle state');
+    set({
+      status: 'idle',
+      errorMessage: undefined,
+      modelDownloadProgress: 0,
+    });
+  },
 }));

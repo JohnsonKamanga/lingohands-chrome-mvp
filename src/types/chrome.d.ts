@@ -33,6 +33,11 @@ declare global {
         function get(keys: string[]): Promise<Record<string, any>>;
         function set(items: Record<string, any>): Promise<void>;
       }
+      namespace sync {
+        function get(keys: string[]): Promise<Record<string, any>>;
+        function set(items: Record<string, any>): Promise<void>;
+        function remove(keys: string[]): Promise<void>;
+      }
       const onChanged: {
         addListener(
           callback: (
