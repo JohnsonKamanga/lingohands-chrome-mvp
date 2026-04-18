@@ -1,0 +1,20 @@
+{
+  "models": {
+    "holistic": {
+      "url": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm/mediapipe_holistic.task",
+      "sha256": "placeholder"
+    },
+    "slr": {
+      "url": "placeholder",
+      "sha256": "placeholder"
+    },
+    "stt_encoder": {
+      "url": "placeholder", 
+      "sha256": "placeholder"
+    },
+    "stt_decoder": {
+      "url": "placeholder",
+      "sha256": "placeholder"
+    }
+  }
+}

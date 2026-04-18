@@ -1,0 +1,40 @@
+{
+  "version": "1.0.0",
+  "lastUpdated": "2024-04-18",
+  "selectors": {
+    "localTile": [
+      "[data-self-name]",
+      "[data-requested-participant-id=\"local\"]",
+      "[data-self-id]",
+      "[data-participant-id=\"local\"]"
+    ],
+    "videoElement": [
+      "video",
+      "video[data-stream]",
+      "video[src]"
+    ],
+    "tileContainer": [
+      "[data-self-name] div",
+      "[data-requested-participant-id=\"local\"] div",
+      ".local-video-container",
+      ".self-video-tile"
+    ]
+  },
+  "fallback": {
+    "classBased": [
+      ".local-video",
+      ".self-video",
+      ".user-video-tile.local"
+    ],
+    "attributeBased": [
+      "[data-is-local=\"true\"]",
+      "[data-self=\"true\"]",
+      "[data-local-participant=\"true\"]"
+    ]
+  },
+  "metadata": {
+    "description": "Versioned selectors for Google Meet local video tile detection",
+    "updateMechanism": "Can be updated via CDN fetch without extension store review",
+    "resilience": "Multiple selector strategies for Meet DOM changes"
+  }
+}
