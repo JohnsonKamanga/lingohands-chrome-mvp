@@ -46,16 +46,29 @@ export const useCaptionStore = create<CaptionState>((set, get) => ({
   },
   
   pushToken: (token: CaptionToken) => {
-    set((state) => {
-      const newTokens = [...state.tokens, token];
-      // Circular token cap
-      const cappedTokens = newTokens.length > state.settings.maxTokens 
-        ? newTokens.slice(-state.settings.maxTokens) 
-        : newTokens;
-      
-      console.log('CaptionStore: Pushing token, total tokens:', cappedTokens.length);
-      return { tokens: cappedTokens };
-    });
+    // Debounce non-critical token updates using requestIdleCallback
+    const updateTokens = () => {
+      set((state) => {
+        const newTokens = [...state.tokens, token];
+        // Circular token cap
+        const cappedTokens = newTokens.length > state.settings.maxTokens 
+          ? newTokens.slice(-state.settings.maxTokens) 
+          : newTokens;
+        
+        console.log('CaptionStore: Pushing token, total tokens:', cappedTokens.length);
+        return { tokens: cappedTokens };
+      });
+    };
+
+    // Use requestIdleCallback for non-critical updates
+    if ('requestIdleCallback' in window) {
+      requestIdleCallback(() => {
+        updateTokens();
+      }, { timeout: 100 });
+    } else {
+      // Fallback for browsers without support
+      setTimeout(updateTokens, 0);
+    }
   },
   
   clearTokens: () => {

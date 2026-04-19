@@ -53,10 +53,23 @@ export const usePipelineStore = create<PipelineState>((set, get) => ({
     const clampedProgress = Math.max(0, Math.min(100, modelDownloadProgress));
     console.log(`PipelineStore: Update progress ${clampedProgress}%`);
     
-    set((state) => ({
-      ...state,
-      modelDownloadProgress: clampedProgress,
-    }));
+    // Debounce non-critical progress updates using requestIdleCallback
+    const updateProgress = () => {
+      set((state) => ({
+        ...state,
+        modelDownloadProgress: clampedProgress,
+      }));
+    };
+
+    // Use requestIdleCallback for non-critical updates
+    if ('requestIdleCallback' in window) {
+      requestIdleCallback(() => {
+        updateProgress();
+      }, { timeout: 50 });
+    } else {
+      // Fallback for browsers without support
+      setTimeout(updateProgress, 0);
+    }
   },
   
   resetPipeline: () => {

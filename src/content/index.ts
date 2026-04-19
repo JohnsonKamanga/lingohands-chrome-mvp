@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { CaptionMount } from '../ui/overlay/CaptionMount';
 import { useCaptionStore, SignToken, WordToken } from '../store/captionStore';
 import { usePipelineStore } from '../store/pipelineStore';
-import { TTSEngine } from '../ml/TTSEngine';
+import { TTSEngine } from '../tts/TTSEngine';
 
 
 class ContentScriptHub {
@@ -285,15 +285,15 @@ class ContentScriptHub {
   private handleLandmark(payload: any): void {
     console.log('Content Script: Avatar Stub Path - Received LANDMARK:', payload);
     
-    // Avatar Stub Path: Forward LandmarkFrame to AvatarWorker
+    // AVATAR_DEV: Implement this handler - Avatar Stub Path: Forward LandmarkFrame to AvatarWorker
     this.forwardToAvatarWorker('LANDMARK', payload);
   }
 
   private handleBoneState(payload: any): void {
-    // Avatar Stub Path: BONE_STATE responses logged to console with TODO comment for avatar developer
+    // AVATAR_DEV: Implement this handler - Avatar Stub Path: BONE_STATE responses
     console.log('Content Script: Avatar Stub Path - Received BONE_STATE:', payload);
-    console.log('TODO: Avatar developer - Implement BONE_STATE processing for avatar rendering');
-    console.log('TODO: Avatar developer - Connect BONE_STATE to AvatarRenderer for 3D avatar animation');
+    console.log('AVATAR_DEV: Implement BONE_STATE processing for avatar rendering');
+    console.log('AVATAR_DEV: Connect BONE_STATE to AvatarRenderer for 3D avatar animation');
   }
 
   private handleMLError(error: any): void {
@@ -317,6 +317,7 @@ class ContentScriptHub {
   }
 
   private forwardToAvatarWorker(type: string, payload: any): void {
+    // AVATAR_DEV: Implement this handler - Avatar Worker communication stub
     if (this.avatarWorker) {
       this.avatarWorker.postMessage({
         type: type,
