@@ -1,6 +1,221 @@
 // MediaPipe Holistic Wrapper
-// Placeholder for LingoHands MVP build system
+// LingoHands MVP - Wraps @mediapipe/tasks-vision HolisticLandmarker
+
+import { HolisticLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
+import { LandmarkFrame, Vec3, HandLandmarks, PoseLandmarks } from '../types/landmarks';
+import { modelStore } from './ModelStore';
+
+interface MediaPipeLandmarkResult {
+  faceLandmarks?: Array<Array<{ x: number; y: number; z: number }>>;
+  poseLandmarks?: Array<Array<{ x: number; y: number; z: number }>>;
+  leftHandLandmarks?: Array<Array<{ x: number; y: number; z: number }>>;
+  rightHandLandmarks?: Array<Array<{ x: number; y: number; z: number }>>;
+}
 
 export class LandmarkPipeline {
-  // Implementation placeholder
+  private landmarker: HolisticLandmarker | null = null;
+  private isInitialized = false;
+
+  async init(): Promise<void> {
+    if (this.isInitialized) {
+      return;
+    }
+
+    try {
+      console.log('Initializing MediaPipe Holistic landmark pipeline...');
+
+      // Load MediaPipe WASM from CDN
+      const vision = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm'
+      );
+
+      // Load the holistic model from our ModelStore
+      const modelData = await modelStore.get('mediapipe_holistic');
+      
+      // Create a blob URL for the model
+      const blob = new Blob([modelData], { type: 'application/octet-stream' });
+      const modelUrl = URL.createObjectURL(blob);
+
+      try {
+        // Initialize HolisticLandmarker with our custom model
+        this.landmarker = await HolisticLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: modelUrl,
+            delegate: 'GPU' // Use GPU acceleration if available
+          },
+          runningMode: 'VIDEO',
+          minFaceDetectionConfidence: 0.6,
+          minFacePresenceConfidence: 0.6,
+          minPoseDetectionConfidence: 0.5,
+          outputFaceBlendshapes: false,
+          outputPoseSegmentationMasks: false,
+        });
+
+        this.isInitialized = true;
+        console.log('MediaPipe Holistic landmark pipeline initialized successfully');
+      } finally {
+        // Clean up the blob URL
+        URL.revokeObjectURL(modelUrl);
+      }
+    } catch (error) {
+      console.error('Failed to initialize MediaPipe Holistic:', error);
+      throw new Error(`Landmark pipeline initialization failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  /**
+   * Process a video frame and return normalized landmark data
+   * @param bitmap - Video frame as ImageBitmap
+   * @param timestampMs - Frame timestamp in milliseconds
+   * @returns Normalized LandmarkFrame
+   */
+  process(bitmap: ImageBitmap, timestampMs: number): LandmarkFrame {
+    if (!this.isInitialized || !this.landmarker) {
+      throw new Error('Landmark pipeline not initialized');
+    }
+
+    try {
+      // Run MediaPipe Holistic detection
+      const result = this.landmarker.detectForVideo(bitmap, timestampMs);
+      
+      // Convert MediaPipe output to our LandmarkFrame format
+      return this.normalizeLandmarks(result, timestampMs);
+    } catch (error) {
+      console.error('Failed to process frame:', error);
+      throw new Error(`Frame processing failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  /**
+   * Convert MediaPipe landmark output to our normalized LandmarkFrame format
+   */
+  private normalizeLandmarks(result: any, timestampMs: number): LandmarkFrame {
+    // Convert hand landmarks (21 points per hand)
+    const leftHand = result.leftHandLandmarks && result.leftHandLandmarks.length > 0
+      ? this.convertHandLandmarks(result.leftHandLandmarks[0])
+      : null;
+
+    const rightHand = result.rightHandLandmarks && result.rightHandLandmarks.length > 0
+      ? this.convertHandLandmarks(result.rightHandLandmarks[0])
+      : null;
+
+    // Convert pose landmarks (33 points)
+    const pose = result.poseLandmarks && result.poseLandmarks.length > 0
+      ? this.convertPoseLandmarks(result.poseLandmarks[0])
+      : null;
+
+    // Calculate overall confidence based on detected landmarks
+    const confidence = this.calculateConfidence(leftHand, rightHand, pose);
+
+    return {
+      timestampMs,
+      leftHand,
+      rightHand,
+      pose,
+      confidence
+    };
+  }
+
+  /**
+   * Convert MediaPipe hand landmarks to our Vec3 format
+   * MediaPipe provides 21 landmarks per hand
+   */
+  private convertHandLandmarks(landmarks: Array<{ x: number; y: number; z: number }>): HandLandmarks {
+    // Ensure we have exactly 21 landmarks
+    if (landmarks.length !== 21) {
+      console.warn(`Expected 21 hand landmarks, got ${landmarks.length}`);
+    }
+
+    return landmarks.slice(0, 21).map(landmark => ({
+      x: landmark.x,
+      y: landmark.y,
+      z: landmark.z
+    }));
+  }
+
+  /**
+   * Convert MediaPipe pose landmarks to our Vec3 format
+   * MediaPipe provides 33 pose landmarks
+   */
+  private convertPoseLandmarks(landmarks: Array<{ x: number; y: number; z: number }>): PoseLandmarks {
+    // Ensure we have exactly 33 landmarks
+    if (landmarks.length !== 33) {
+      console.warn(`Expected 33 pose landmarks, got ${landmarks.length}`);
+    }
+
+    return landmarks.slice(0, 33).map(landmark => ({
+      x: landmark.x,
+      y: landmark.y,
+      z: landmark.z
+    }));
+  }
+
+  /**
+   * Calculate overall confidence based on detected landmarks
+   */
+  private calculateConfidence(
+    leftHand: HandLandmarks | null,
+    rightHand: HandLandmarks | null,
+    pose: PoseLandmarks | null
+  ): number {
+    let detectedCount = 0;
+    let totalCount = 3; // left hand, right hand, pose
+
+    if (leftHand && leftHand.length > 0) detectedCount++;
+    if (rightHand && rightHand.length > 0) detectedCount++;
+    if (pose && pose.length > 0) detectedCount++;
+
+    return detectedCount / totalCount;
+  }
+
+  /**
+   * Check if hands are detected in the frame
+   */
+  hasHandsDetected(frame: LandmarkFrame): boolean {
+    return frame.leftHand !== null || frame.rightHand !== null;
+  }
+
+  /**
+   * Get the dominant hand (the one with more confident landmarks)
+   */
+  getDominantHand(frame: LandmarkFrame): 'left' | 'right' | null {
+    if (!this.hasHandsDetected(frame)) {
+      return null;
+    }
+
+    // For now, prefer right hand if both are detected
+    // In a more sophisticated implementation, we could analyze landmark confidence
+    if (frame.leftHand && frame.rightHand) {
+      return 'right';
+    } else if (frame.leftHand) {
+      return 'left';
+    } else if (frame.rightHand) {
+      return 'right';
+    }
+
+    return null;
+  }
+
+  /**
+   * Cleanup resources
+   */
+  dispose(): void {
+    // MediaPipe HolisticLandmarker doesn't have a dispose method
+    // Just clear our references
+    this.landmarker = null;
+    this.isInitialized = false;
+  }
+
+  /**
+   * Get pipeline statistics
+   */
+  getStats(): {
+    isInitialized: boolean;
+    hasLandmarker: boolean;
+  } {
+    return {
+      isInitialized: this.isInitialized,
+      hasLandmarker: this.landmarker !== null
+    };
+  }
 }
