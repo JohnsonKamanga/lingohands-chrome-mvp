@@ -4,9 +4,12 @@
 import { MeetObserver } from './MeetObserver';
 import { FrameCapturer } from './FrameCapturer';
 import { AudioCapturer } from './AudioCapturer';
-import React from 'react';
+import * as React from 'react';
 import { createRoot } from 'react-dom/client';
-import { CaptionMount } from '@/ui/overlay/CaptionMount';
+import { CaptionMount } from '../ui/overlay/CaptionMount';
+import { useCaptionStore, SignToken, WordToken } from '../store/captionStore';
+import { usePipelineStore } from '../store/pipelineStore';
+import { TTSEngine } from '../ml/TTSEngine';
 
 
 class ContentScriptHub {
@@ -18,6 +21,9 @@ class ContentScriptHub {
   private captionRoot: any = null;
   private isMLRunning = false;
   private shadowHost: HTMLElement | null = null;
+  private ttsEngine: TTSEngine;
+  private pipelineStore = usePipelineStore.getState();
+  private captionStore = useCaptionStore.getState();
 
   constructor() {
     console.log('LingoHands Content Script: Initializing hub');
@@ -31,6 +37,9 @@ class ContentScriptHub {
       bufferSize: 4096 
     });
     
+    // Initialize TTS Engine
+    this.ttsEngine = new TTSEngine();
+    
     // Initialize ML Worker
     this.initializeMLWorker();
     
@@ -42,14 +51,40 @@ class ContentScriptHub {
     
     // Start Meet observation
     this.startMeetObservation();
+    
+    // Initialize TTS settings
+    this.initializeTTSSettings();
+  }
+
+  private async initializeTTSSettings(): Promise<void> {
+    try {
+      await this.ttsEngine.init();
+      
+      // Load TTS settings from storage
+      const result = await (globalThis as any).chrome?.storage?.sync?.get(['ttsSettings']) || {};
+      const ttsSettings = result.ttsSettings || {
+        enabled: true,
+        voiceUri: null,
+        rate: 1.0,
+        pitch: 1.0,
+        volume: 0.8
+      };
+      
+      this.ttsEngine.updateSettings(ttsSettings);
+      console.log('Content Script: TTS Engine initialized with settings:', ttsSettings);
+    } catch (error) {
+      console.error('Content Script: Failed to initialize TTS Engine:', error);
+      this.pipelineStore.setError(`TTS Engine initialization failed: ${error}`);
+    }
   }
 
   private initializeMLWorker(): void {
     try {
-      this.mlWorker = new SharedWorker(
-        new URL('../workers/ml.worker.ts', import.meta.url),
-        { type: 'module' }
-      );
+      // Use worker URL compatible with Chrome extension
+      const workerUrl = (globalThis as any).chrome?.runtime?.getURL?.('src/workers/ml.worker.ts') || 
+                        '../workers/ml.worker.ts';
+      
+      this.mlWorker = new SharedWorker(workerUrl, { type: 'module' });
       
       this.mlWorker.port.onmessage = (event: MessageEvent) => {
         this.handleMLWorkerMessage(event.data);
@@ -57,8 +92,10 @@ class ContentScriptHub {
       
       this.mlWorker.port.start();
       console.log('Content Script: ML Worker initialized');
+      this.pipelineStore.setStatus('idle');
     } catch (error) {
       console.error('Content Script: Failed to initialize ML Worker:', error);
+      this.pipelineStore.setError(`ML Worker initialization failed: ${error}`);
     }
   }
 
@@ -71,10 +108,12 @@ class ContentScriptHub {
   }
 
   private setupMessageRouting(): void {
-    chrome.runtime.onMessage.addListener((message: any, _sender, sendResponse) => {
-      this.handleBackgroundMessage(message);
-      sendResponse({ success: true });
-    });
+    if ((globalThis as any).chrome?.runtime?.onMessage) {
+      (globalThis as any).chrome.runtime.onMessage.addListener((message: any, _sender, sendResponse) => {
+        this.handleBackgroundMessage(message);
+        sendResponse({ success: true });
+      });
+    }
 
     this.mlWorker.port.onmessage = (event: MessageEvent) => {
       this.handleMLWorkerMessage(event.data);
@@ -144,16 +183,28 @@ class ContentScriptHub {
     
     switch (data.type) {
       case 'SIGN_TOKEN':
-        this.forwardToCaptionStore('SIGN_TOKEN', data.payload);
+        // SLR Path: FrameCapturer -> ML Worker (FRAME) -> LandmarkPipeline -> SLREngine -> SIGN_TOKEN -> captionStore -> CaptionOverlay
+        this.handleSignToken(data.payload);
         break;
       case 'WORD_TOKEN':
-        this.forwardToCaptionStore('WORD_TOKEN', data.payload);
+        // STT Path: AudioCapturer -> ML Worker (PCM) -> STTEngine -> WORD_TOKEN -> captionStore -> CaptionOverlay + TTSEngine (if enabled)
+        this.handleWordToken(data.payload);
         break;
       case 'LANDMARK':
-        this.forwardToAvatarWorker('LANDMARK', data.payload);
+        // Avatar Stub Path: LandmarkFrame forwarded to AvatarWorker. BONE_STATE responses logged to console with TODO comment for avatar developer
+        this.handleLandmark(data.payload);
         break;
       case 'ML_ERROR':
-        this.logMLError(data.payload);
+        // Error handling: Any ML_ERROR surfaces in pipelineStore and shows a toast in CaptionOverlay
+        this.handleMLError(data.payload);
+        break;
+      case 'ML_READY':
+        this.pipelineStore.setStatus('idle');
+        console.log('Content Script: ML Worker ready');
+        break;
+      case 'BONE_STATE':
+        // Avatar stub response - log with TODO comment for avatar developer
+        this.handleBoneState(data.payload);
         break;
     }
   }
@@ -202,12 +253,66 @@ class ContentScriptHub {
     console.log('Content Script: ML processing stopped');
   }
 
+  private handleSignToken(payload: SignToken): void {
+    console.log('Content Script: SLR Path - Received SIGN_TOKEN:', payload);
+    
+    // Add to caption store
+    this.captionStore.pushToken(payload);
+    
+    // Log SLR pipeline completion
+    console.log(`SLR Pipeline Complete: ${payload.gloss} (${(payload.confidence * 100).toFixed(1)}% confidence)`);
+  }
+
+  private handleWordToken(payload: WordToken): void {
+    console.log('Content Script: STT Path - Received WORD_TOKEN:', payload);
+    
+    // Add to caption store
+    this.captionStore.pushToken(payload);
+    
+    // STT Path continues to TTS if enabled
+    const ttsSettings = this.ttsEngine.getSettings();
+    if (ttsSettings.enabled) {
+      console.log(`STT Pipeline continuing to TTS: "${payload.word}"`);
+      this.ttsEngine.speak(payload.word);
+    } else {
+      console.log(`STT Pipeline: TTS disabled, skipping vocalization of "${payload.word}"`);
+    }
+    
+    // Log STT pipeline completion
+    console.log(`STT Pipeline Complete: ${payload.word} (${(payload.confidence * 100).toFixed(1)}% confidence)`);
+  }
+
+  private handleLandmark(payload: any): void {
+    console.log('Content Script: Avatar Stub Path - Received LANDMARK:', payload);
+    
+    // Avatar Stub Path: Forward LandmarkFrame to AvatarWorker
+    this.forwardToAvatarWorker('LANDMARK', payload);
+  }
+
+  private handleBoneState(payload: any): void {
+    // Avatar Stub Path: BONE_STATE responses logged to console with TODO comment for avatar developer
+    console.log('Content Script: Avatar Stub Path - Received BONE_STATE:', payload);
+    console.log('TODO: Avatar developer - Implement BONE_STATE processing for avatar rendering');
+    console.log('TODO: Avatar developer - Connect BONE_STATE to AvatarRenderer for 3D avatar animation');
+  }
+
+  private handleMLError(error: any): void {
+    console.error('Content Script: ML Error:', error);
+    
+    // Error handling: Any ML_ERROR surfaces in pipelineStore and shows a toast in CaptionOverlay
+    const errorMessage = typeof error === 'string' ? error : error?.message || 'Unknown ML error';
+    this.pipelineStore.setError(errorMessage);
+    
+    // Show error toast (this would be handled by CaptionOverlay component)
+    console.log('Error toast should be displayed in CaptionOverlay:', errorMessage);
+  }
+
   private forwardToCaptionStore(type: string, payload: any): void {
     console.log(`Content Script: Forwarding ${type} to caption store:`, payload);
     if (type === 'SIGN_TOKEN') {
-      console.log('SIGN_TOKEN:', payload);
+      this.handleSignToken(payload);
     } else if (type === 'WORD_TOKEN') {
-      console.log('WORD_TOKEN:', payload);
+      this.handleWordToken(payload);
     }
   }
 
@@ -218,10 +323,6 @@ class ContentScriptHub {
         payload: payload
       });
     }
-  }
-
-  private logMLError(error: any): void {
-    console.error('Content Script: ML Error:', error);
   }
 
   private handleTabActivation(payload: any): void {
@@ -241,6 +342,7 @@ class ContentScriptHub {
     this.meetObserver.stop();
     this.frameCapturer.dispose();
     this.audioCapturer.dispose();
+    this.ttsEngine.dispose();
     this.mlWorker.port.close();
     
     if (this.avatarWorker) {
@@ -254,6 +356,9 @@ class ContentScriptHub {
     if (this.shadowHost) {
       this.shadowHost.remove();
     }
+    
+    // Reset pipeline state
+    this.pipelineStore.resetPipeline();
     
     console.log('Content Script: Hub disposed');
   }

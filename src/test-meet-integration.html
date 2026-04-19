@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LingoHands Pipeline Integration Test - Mock Google Meet</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Google Sans', Roboto, Arial, sans-serif;
+            background: #202124;
+            color: #e8eaed;
+            overflow: hidden;
+        }
+        
+        .meet-header {
+            height: 64px;
+            background: #303134;
+            border-bottom: 1px solid #5f6368;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            justify-content: space-between;
+        }
+        
+        .meet-title {
+            font-size: 18px;
+            font-weight: 500;
+        }
+        
+        .meet-controls {
+            display: flex;
+            gap: 16px;
+        }
+        
+        .control-btn {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            border: none;
+            background: #3c4043;
+            color: #e8eaed;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+        
+        .control-btn:hover {
+            background: #5f6368;
+        }
+        
+        .control-btn.active {
+            background: #1a73e8;
+        }
+        
+        .meet-main {
+            height: calc(100vh - 64px);
+            display: flex;
+            position: relative;
+        }
+        
+        .video-grid {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 16px;
+            padding: 16px;
+        }
+        
+        .video-tile {
+            background: #1a1a1a;
+            border-radius: 12px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid #303134;
+            transition: border-color 0.2s;
+        }
+        
+        .video-tile.active {
+            border-color: #1a73e8;
+        }
+        
+        .video-tile.local {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        
+        .video-tile.remote {
+            grid-column: 2;
+            grid-row: 1;
+        }
+        
+        .video-tile.participant-1 {
+            grid-column: 1;
+            grid-row: 2;
+        }
+        
+        .video-tile.participant-2 {
+            grid-column: 2;
+            grid-row: 2;
+        }
+        
+        .video-placeholder {
+            text-align: center;
+            color: #9aa0a6;
+        }
+        
+        .video-placeholder .icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+        
+        .video-placeholder .name {
+            font-size: 16px;
+            margin-bottom: 8px;
+        }
+        
+        .video-placeholder .status {
+            font-size: 14px;
+            opacity: 0.7;
+        }
+        
+        .sidebar {
+            width: 320px;
+            background: #303134;
+            border-left: 1px solid #5f6368;
+            padding: 16px;
+            overflow-y: auto;
+        }
+        
+        .sidebar-section {
+            margin-bottom: 24px;
+        }
+        
+        .sidebar-title {
+            font-size: 14px;
+            font-weight: 500;
+            margin-bottom: 12px;
+            color: #9aa0a6;
+            text-transform: uppercase;
+        }
+        
+        .pipeline-status {
+            background: #1a1a1a;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 8px;
+        }
+        
+        .status-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        
+        .status-item:last-child {
+            margin-bottom: 0;
+        }
+        
+        .status-label {
+            font-size: 14px;
+        }
+        
+        .status-value {
+            font-size: 14px;
+            font-weight: 500;
+        }
+        
+        .status-value.running {
+            color: #34a853;
+        }
+        
+        .status-value.error {
+            color: #ea4335;
+        }
+        
+        .status-value.idle {
+            color: #fbbc04;
+        }
+        
+        .test-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        
+        .test-btn {
+            padding: 8px 12px;
+            border: none;
+            border-radius: 6px;
+            background: #1a73e8;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.2s;
+        }
+        
+        .test-btn:hover {
+            background: #1557b0;
+        }
+        
+        .test-btn.stop {
+            background: #ea4335;
+        }
+        
+        .test-btn.stop:hover {
+            background: #d33b2c;
+        }
+        
+        .captions-log {
+            background: #1a1a1a;
+            border-radius: 8px;
+            padding: 12px;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+        
+        .log-entry {
+            margin-bottom: 4px;
+            padding: 2px 0;
+        }
+        
+        .log-entry.slr {
+            color: #3B82F6;
+        }
+        
+        .log-entry.stt {
+            color: #10B981;
+        }
+        
+        .log-entry.tts {
+            color: #F59E0B;
+        }
+        
+        .log-entry.avatar {
+            color: #8B5CF6;
+        }
+        
+        .log-entry.error {
+            color: #EF4444;
+        }
+        
+        .tts-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        
+        .tts-control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .tts-control label {
+            font-size: 14px;
+        }
+        
+        .tts-control input[type="checkbox"] {
+            margin: 0;
+        }
+        
+        .tts-control select {
+            flex: 1;
+            padding: 4px 8px;
+            border: 1px solid #5f6368;
+            border-radius: 4px;
+            background: #1a1a1a;
+            color: #e8eaed;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 4px;
+            background: #303134;
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: #1a73e8;
+            transition: width 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <div class="meet-header">
+        <div class="meet-title">LingoHands Pipeline Integration Test</div>
+        <div class="meet-controls">
+            <button class="control-btn" id="mic-btn" title="Microphone">mic</button>
+            <button class="control-btn" id="camera-btn" title="Camera">videocam</button>
+            <button class="control-btn" id="captions-btn" title="Captions">closed_caption</button>
+            <button class="control-btn" id="leave-btn" title="Leave">call_end</button>
+        </div>
+    </div>
+    
+    <div class="meet-main">
+        <div class="video-grid">
+            <div class="video-tile local active" id="local-tile">
+                <video id="local-video" autoplay muted style="width: 100%; height: 100%; object-fit: cover;"></video>
+                <div class="video-placeholder" id="local-placeholder">
+                    <div class="icon">person</div>
+                    <div class="name">You (Local)</div>
+                    <div class="status">Camera off</div>
+                </div>
+            </div>
+            
+            <div class="video-tile remote" id="remote-tile">
+                <div class="video-placeholder">
+                    <div class="icon">person</div>
+                    <div class="name">Remote User</div>
+                    <div class="status">Waiting...</div>
+                </div>
+            </div>
+            
+            <div class="video-tile participant-1">
+                <div class="video-placeholder">
+                    <div class="icon">person</div>
+                    <div class="name">Participant 1</div>
+                    <div class="status">Not connected</div>
+                </div>
+            </div>
+            
+            <div class="video-tile participant-2">
+                <div class="video-placeholder">
+                    <div class="icon">person</div>
+                    <div class="name">Participant 2</div>
+                    <div class="status">Not connected</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="sidebar">
+            <div class="sidebar-section">
+                <div class="sidebar-title">Pipeline Status</div>
+                <div class="pipeline-status">
+                    <div class="status-item">
+                        <span class="status-label">SLR Pipeline:</span>
+                        <span class="status-value idle" id="slr-status">Idle</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">STT Pipeline:</span>
+                        <span class="status-value idle" id="stt-status">Idle</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Avatar Pipeline:</span>
+                        <span class="status-value idle" id="avatar-status">Idle</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">TTS Engine:</span>
+                        <span class="status-value idle" id="tts-status">Idle</span>
+                    </div>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <div class="sidebar-title">Test Controls</div>
+                <div class="test-controls">
+                    <button class="test-btn" id="start-pipelines">Start All Pipelines</button>
+                    <button class="test-btn stop" id="stop-pipelines">Stop All Pipelines</button>
+                    <button class="test-btn" id="start-camera">Start Fake Camera</button>
+                    <button class="test-btn" id="start-mic">Start Fake Microphone</button>
+                    <button class="test-btn" id="test-slr">Test SLR Only</button>
+                    <button class="test-btn" id="test-stt">Test STT Only</button>
+                    <button class="test-btn" id="inject-error">Inject Error</button>
+                    <button class="test-btn" id="clear-log">Clear Log</button>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <div class="sidebar-title">TTS Settings</div>
+                <div class="tts-controls">
+                    <div class="tts-control">
+                        <input type="checkbox" id="tts-enabled" checked>
+                        <label for="tts-enabled">Enable TTS</label>
+                    </div>
+                    <div class="tts-control">
+                        <label for="tts-voice">Voice:</label>
+                        <select id="tts-voice">
+                            <option value="">Default</option>
+                            <option value="alex-uri">Alex</option>
+                            <option value="samantha-uri">Samantha</option>
+                        </select>
+                    </div>
+                    <div class="tts-control">
+                        <label for="tts-rate">Rate:</label>
+                        <input type="range" id="tts-rate" min="0.5" max="2" step="0.1" value="1">
+                        <span id="tts-rate-value">1.0</span>
+                    </div>
+                    <div class="tts-control">
+                        <label for="tts-volume">Volume:</label>
+                        <input type="range" id="tts-volume" min="0" max="1" step="0.1" value="0.8">
+                        <span id="tts-volume-value">0.8</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="sidebar-section">
+                <div class="sidebar-title">Activity Log</div>
+                <div class="captions-log" id="activity-log">
+                    <div class="log-entry">LingoHands Pipeline Integration Test Ready</div>
+                    <div class="log-entry">Click "Start All Pipelines" to begin testing</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Mock pipeline integration for testing
+        let isRunning = false;
+        let fakeCameraStream = null;
+        let fakeMicStream = null;
+        let testIntervals = [];
+        
+        const elements = {
+            slrStatus: document.getElementById('slr-status'),
+            sttStatus: document.getElementById('stt-status'),
+            avatarStatus: document.getElementById('avatar-status'),
+            ttsStatus: document.getElementById('tts-status'),
+            progressFill: document.getElementById('progress-fill'),
+            activityLog: document.getElementById('activity-log'),
+            localVideo: document.getElementById('local-video'),
+            localPlaceholder: document.getElementById('local-placeholder'),
+            ttsEnabled: document.getElementById('tts-enabled'),
+            ttsVoice: document.getElementById('tts-voice'),
+            ttsRate: document.getElementById('tts-rate'),
+            ttsVolume: document.getElementById('tts-volume'),
+            ttsRateValue: document.getElementById('tts-rate-value'),
+            ttsVolumeValue: document.getElementById('tts-volume-value')
+        };
+        
+        function log(message, type = 'info') {
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            elements.activityLog.appendChild(entry);
+            elements.activityLog.scrollTop = elements.activityLog.scrollHeight;
+            
+            console.log(`[LingoHands Test] ${message}`);
+        }
+        
+        function updateStatus(pipeline, status) {
+            const statusElement = elements[`${pipeline}-status`];
+            if (statusElement) {
+                statusElement.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+                statusElement.className = `status-value ${status}`;
+            }
+        }
+        
+        function updateProgress(percent) {
+            elements.progressFill.style.width = `${percent}%`;
+        }
+        
+        function startFakeCamera() {
+            if (fakeCameraStream) return;
+            
+            // Create a canvas-based fake video stream
+            const canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 480;
+            const ctx = canvas.getContext('2d');
+            
+            // Generate animated frames
+            let frame = 0;
+            const drawFrame = () => {
+                if (!fakeCameraStream) return;
+                
+                // Clear canvas
+                ctx.fillStyle = '#1a1a1a';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                // Draw animated content
+                ctx.fillStyle = '#3B82F6';
+                ctx.beginPath();
+                ctx.arc(
+                    320 + Math.sin(frame * 0.05) * 100,
+                    240 + Math.cos(frame * 0.03) * 50,
+                    50,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+                
+                // Draw text
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '24px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('Fake Camera Feed', 320, 240);
+                ctx.fillText(`Frame: ${frame}`, 320, 270);
+                
+                frame++;
+                requestAnimationFrame(drawFrame);
+            };
+            
+            drawFrame();
+            
+            // Create stream from canvas
+            fakeCameraStream = canvas.captureStream(30);
+            elements.localVideo.srcObject = fakeCameraStream;
+            elements.localPlaceholder.style.display = 'none';
+            elements.localVideo.style.display = 'block';
+            
+            log('Fake camera started', 'slr');
+        }
+        
+        function stopFakeCamera() {
+            if (fakeCameraStream) {
+                fakeCameraStream.getTracks().forEach(track => track.stop());
+                fakeCameraStream = null;
+                elements.localVideo.srcObject = null;
+                elements.localVideo.style.display = 'none';
+                elements.localPlaceholder.style.display = 'block';
+                log('Fake camera stopped', 'slr');
+            }
+        }
+        
+        function startFakeMicrophone() {
+            if (fakeMicStream) return;
+            
+            // Create AudioContext for fake audio
+            const audioContext = new AudioContext();
+            
+            // Generate fake audio
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.frequency.setValueAtTime(440, audioContext.currentTime);
+            gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.start();
+            
+            fakeMicStream = audioContext.createMediaStreamDestination();
+            gainNode.connect(fakeMicStream);
+            
+            log('Fake microphone started', 'stt');
+        }
+        
+        function stopFakeMicrophone() {
+            if (fakeMicStream) {
+                fakeMicStream.getTracks().forEach(track => track.stop());
+                fakeMicStream = null;
+                log('Fake microphone stopped', 'stt');
+            }
+        }
+        
+        function simulateSLRPipeline() {
+            updateStatus('slr', 'running');
+            
+            const interval = setInterval(() => {
+                if (!isRunning) {
+                    clearInterval(interval);
+                    updateStatus('slr', 'idle');
+                    return;
+                }
+                
+                // Simulate SLR processing
+                const signs = ['hello', 'thank you', 'please', 'yes', 'no', 'help', 'water', 'food'];
+                const sign = signs[Math.floor(Math.random() * signs.length)];
+                const confidence = 0.7 + Math.random() * 0.3;
+                
+                log(`SLR: "${sign}" (${(confidence * 100).toFixed(1)}% confidence)`, 'slr');
+                
+                // Simulate landmark processing
+                log('Avatar: Processing landmarks for ' + sign, 'avatar');
+                log('Avatar: TODO: BONE_STATE sent to avatar developer', 'avatar');
+            }, 2000);
+            
+            testIntervals.push(interval);
+        }
+        
+        function simulateSTTPipeline() {
+            updateStatus('stt', 'running');
+            
+            const interval = setInterval(() => {
+                if (!isRunning) {
+                    clearInterval(interval);
+                    updateStatus('stt', 'idle');
+                    return;
+                }
+                
+                // Simulate STT processing
+                const words = ['the', 'quick', 'brown', 'fox', 'jumps', 'over', 'lazy', 'dog', 'hello', 'world'];
+                const word = words[Math.floor(Math.random() * words.length)];
+                const confidence = 0.6 + Math.random() * 0.4;
+                
+                log(`STT: "${word}" (${(confidence * 100).toFixed(1)}% confidence)`, 'stt');
+                
+                // TTS integration if enabled
+                if (elements.ttsEnabled.checked) {
+                    log(`TTS: Speaking "${word}"`, 'tts');
+                    // In real implementation, this would call the TTS engine
+                }
+            }, 1500);
+            
+            testIntervals.push(interval);
+        }
+        
+        function simulateAvatarPipeline() {
+            updateStatus('avatar', 'running');
+            
+            const interval = setInterval(() => {
+                if (!isRunning) {
+                    clearInterval(interval);
+                    updateStatus('avatar', 'idle');
+                    return;
+                }
+                
+                // Simulate avatar processing
+                log('Avatar: Processing bone states', 'avatar');
+                log('Avatar: TODO: Implement avatar rendering', 'avatar');
+            }, 3000);
+            
+            testIntervals.push(interval);
+        }
+        
+        function startAllPipelines() {
+            if (isRunning) return;
+            
+            isRunning = true;
+            log('Starting all pipelines...');
+            
+            // Simulate model loading
+            updateProgress(0);
+            let progress = 0;
+            const loadingInterval = setInterval(() => {
+                progress += 10;
+                updateProgress(progress);
+                
+                if (progress >= 100) {
+                    clearInterval(loadingInterval);
+                    updateProgress(0);
+                    
+                    // Start pipelines
+                    simulateSLRPipeline();
+                    simulateSTTPipeline();
+                    simulateAvatarPipeline();
+                    
+                    updateStatus('tts', 'running');
+                    log('All pipelines started successfully!');
+                }
+            }, 200);
+        }
+        
+        function stopAllPipelines() {
+            if (!isRunning) return;
+            
+            isRunning = false;
+            log('Stopping all pipelines...');
+            
+            // Clear intervals
+            testIntervals.forEach(interval => clearInterval(interval));
+            testIntervals = [];
+            
+            // Update status
+            updateStatus('slr', 'idle');
+            updateStatus('stt', 'idle');
+            updateStatus('avatar', 'idle');
+            updateStatus('tts', 'idle');
+            updateProgress(0);
+            
+            log('All pipelines stopped');
+        }
+        
+        function injectError() {
+            log('ERROR: Simulated pipeline error', 'error');
+            updateStatus('slr', 'error');
+            updateStatus('stt', 'error');
+            
+            setTimeout(() => {
+                updateStatus('slr', 'idle');
+                updateStatus('stt', 'idle');
+            }, 3000);
+        }
+        
+        function clearLog() {
+            elements.activityLog.innerHTML = '';
+            log('Log cleared');
+        }
+        
+        // Event listeners
+        document.getElementById('start-pipelines').addEventListener('click', startAllPipelines);
+        document.getElementById('stop-pipelines').addEventListener('click', stopAllPipelines);
+        document.getElementById('start-camera').addEventListener('click', () => {
+            if (fakeCameraStream) {
+                stopFakeCamera();
+            } else {
+                startFakeCamera();
+            }
+        });
+        document.getElementById('start-mic').addEventListener('click', () => {
+            if (fakeMicStream) {
+                stopFakeMicrophone();
+            } else {
+                startFakeMicrophone();
+            }
+        });
+        document.getElementById('test-slr').addEventListener('click', simulateSLRPipeline);
+        document.getElementById('test-stt').addEventListener('click', simulateSTTPipeline);
+        document.getElementById('inject-error').addEventListener('click', injectError);
+        document.getElementById('clear-log').addEventListener('click', clearLog);
+        
+        // TTS controls
+        elements.ttsRate.addEventListener('input', (e) => {
+            elements.ttsRateValue.textContent = e.target.value;
+            log(`TTS rate updated to ${e.target.value}`, 'tts');
+        });
+        
+        elements.ttsVolume.addEventListener('input', (e) => {
+            elements.ttsVolumeValue.textContent = e.target.value;
+            log(`TTS volume updated to ${e.target.value}`, 'tts');
+        });
+        
+        elements.ttsVoice.addEventListener('change', (e) => {
+            log(`TTS voice changed to ${e.target.value || 'default'}`, 'tts');
+        });
+        
+        // Header controls
+        document.getElementById('mic-btn').addEventListener('click', function() {
+            this.classList.toggle('active');
+            log(this.classList.contains('active') ? 'Microphone enabled' : 'Microphone disabled');
+        });
+        
+        document.getElementById('camera-btn').addEventListener('click', function() {
+            this.classList.toggle('active');
+            if (this.classList.contains('active')) {
+                startFakeCamera();
+            } else {
+                stopFakeCamera();
+            }
+        });
+        
+        document.getElementById('captions-btn').addEventListener('click', function() {
+            this.classList.toggle('active');
+            log(this.classList.contains('active') ? 'Captions enabled' : 'Captions disabled');
+        });
+        
+        // Initialize
+        log('LingoHands Pipeline Integration Test Ready');
+        log('This simulates the complete SLR, STT, and Avatar pipelines');
+        log('Click "Start All Pipelines" to begin testing');
+    </script>
+</body>
+</html>
