@@ -5,6 +5,7 @@ declare global {
   namespace chrome {
     namespace runtime {
       function getURL(path: string): string;
+      function openOptionsPage(): Promise<void>;
       const onInstalled: {
         addListener(callback: (details: { reason: string }) => void): void;
       };

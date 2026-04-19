@@ -1,0 +1,63 @@
+{
+  "version": "1.0.0",
+  "models": [
+    {
+      "id": "slr-model",
+      "name": "Sign Language Recognition Model",
+      "description": "ONNX model for recognizing sign language gestures from video frames",
+      "type": "onnx",
+      "url": "https://models.lingohands.ai/slr-v1.0.onnx",
+      "size": 45000000,
+      "hash": "sha256:abc123def456789012345678901234567890123456789012345678901234567890",
+      "required": true,
+      "category": "recognition"
+    },
+    {
+      "id": "stt-model",
+      "name": "Speech-to-Text Model",
+      "description": "Moonshine model for transcribing speech to text",
+      "type": "onnx",
+      "url": "https://models.lingohands.ai/moonshine-v1.0.onnx",
+      "size": 120000000,
+      "hash": "sha256:def4567890123456789012345678901234567890123456789012345678901234",
+      "required": true,
+      "category": "recognition"
+    },
+    {
+      "id": "landmark-mapper",
+      "name": "Landmark Mapping Model",
+      "description": "Maps MediaPipe landmarks to avatar bone positions",
+      "type": "onnx",
+      "url": "https://models.lingohands.ai/landmark-mapper-v1.0.onnx",
+      "size": 25000000,
+      "hash": "sha256:789012345678901234567890123456789012345678901234567890123456789012",
+      "required": true,
+      "category": "avatar"
+    },
+    {
+      "id": "gesture-keyframes",
+      "name": "Gesture Keyframes Database",
+      "description": "Pre-computed keyframes for common sign language gestures",
+      "type": "json",
+      "url": "https://models.lingohands.ai/gesture-keyframes-v1.0.json",
+      "size": 8500000,
+      "hash": "sha256:345678901234567890123456789012345678901234567890123456789012345678",
+      "required": false,
+      "category": "avatar"
+    },
+    {
+      "id": "tts-model",
+      "name": "Text-to-Speech Model",
+      "description": "Neural TTS model for generating speech from text",
+      "type": "onnx",
+      "url": "https://models.lingohands.ai/tts-v1.0.onnx",
+      "size": 95000000,
+      "hash": "sha256:567890123456789012345678901234567890123456789012345678901234567890",
+      "required": false,
+      "category": "tts"
+    }
+  ],
+  "totalSize": 293500000,
+  "requiredModels": ["slr-model", "stt-model", "landmark-mapper"],
+  "optionalModels": ["gesture-keyframes", "tts-model"]
+}
