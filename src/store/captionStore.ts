@@ -17,22 +17,40 @@ export interface WordToken {
 
 export type CaptionToken = SignToken | WordToken;
 
+// Caption settings interface
+export interface CaptionSettings {
+  enabled: boolean;
+  position: 'top' | 'bottom';
+  maxTokens: number;
+  showConfidence: boolean;
+  autoScroll: boolean;
+}
+
 interface CaptionState {
   tokens: CaptionToken[];
+  settings: CaptionSettings;
   pushToken: (token: CaptionToken) => void;
   clearTokens: () => void;
+  updateSettings: (settings: Partial<CaptionSettings>) => void;
   downloadTranscript: () => string;
 }
 
 export const useCaptionStore = create<CaptionState>((set, get) => ({
   tokens: [],
+  settings: {
+    enabled: true,
+    position: 'bottom',
+    maxTokens: 100,
+    showConfidence: true,
+    autoScroll: true
+  },
   
   pushToken: (token: CaptionToken) => {
     set((state) => {
       const newTokens = [...state.tokens, token];
-      // Circular 100-token cap
-      const cappedTokens = newTokens.length > 100 
-        ? newTokens.slice(-100) 
+      // Circular token cap
+      const cappedTokens = newTokens.length > state.settings.maxTokens 
+        ? newTokens.slice(-state.settings.maxTokens) 
         : newTokens;
       
       console.log('CaptionStore: Pushing token, total tokens:', cappedTokens.length);
@@ -43,6 +61,12 @@ export const useCaptionStore = create<CaptionState>((set, get) => ({
   clearTokens: () => {
     console.log('CaptionStore: Clearing all tokens');
     set({ tokens: [] });
+  },
+  
+  updateSettings: (newSettings: Partial<CaptionSettings>) => {
+    set((state) => ({
+      settings: { ...state.settings, ...newSettings }
+    }));
   },
   
   downloadTranscript: () => {
