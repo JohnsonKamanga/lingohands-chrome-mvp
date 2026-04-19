@@ -4,104 +4,30 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TTSEngine, TTSSettings } from '../../ml/TTSEngine';
 
-// Mock Speech Synthesis API
-class MockSpeechSynthesisUtterance {
-  text: string;
-  voice: SpeechSynthesisVoice | null = null;
-  rate: number = 1.0;
-  pitch: number = 1.0;
-  volume: number = 1.0;
-  
-  onstart: ((event: any) => void) | null = null;
-  onend: ((event: any) => void) | null = null;
-  onerror: ((event: any) => void) | null = null;
-  onpause: ((event: any) => void) | null = null;
-  onresume: ((event: any) => void) | null = null;
-  onmark: ((event: any) => void) | null = null;
-  onboundary: ((event: any) => void) | null = null;
+// Simplified mock setup for TTSEngine tests
+const mockSpeechSynthesis = {
+  cancel: vi.fn(),
+  pause: vi.fn(),
+  resume: vi.fn(),
+  speak: vi.fn(),
+  getVoices: vi.fn(() => mockVoices),
+  addEventListener: vi.fn(),
+  removeEventListener: vi.fn(),
+  dispatchEvent: vi.fn(),
+  speaking: false,
+  pending: false,
+  currentUtterance: null
+};
 
-  constructor(text: string) {
-    this.text = text;
-  }
-}
+const mockSpeechSynthesisUtterance = vi.fn();
 
-class MockSpeechSynthesis {
-  static speaking = false;
-  static paused = false;
-  static pending = false;
-  static voices: SpeechSynthesisVoice[] = [];
-  static listeners: Map<string, Function[]> = new Map();
-
-  static getVoices(): SpeechSynthesisVoice[] {
-    return this.voices;
-  }
-
-  static speak(utterance: MockSpeechSynthesisUtterance): void {
-    this.speaking = true;
-    this.paused = false;
-    
-    // Simulate async speech completion
-    setTimeout(() => {
-      this.speaking = false;
-      if (utterance.onend) {
-        utterance.onend({ type: 'end' });
-      }
-    }, 100);
-  }
-
-  static cancel(): void {
-    this.speaking = false;
-    this.paused = false;
-  }
-
-  static pause(): void {
-    if (this.speaking) {
-      this.paused = true;
-    }
-  }
-
-  static resume(): void {
-    if (this.paused) {
-      this.paused = false;
-    }
-  }
-
-  static addEventListener(event: string, callback: Function): void {
-    if (!this.listeners.has(event)) {
-      this.listeners.set(event, []);
-    }
-    this.listeners.get(event)!.push(callback);
-  }
-
-  static removeEventListener(event: string, callback: Function): void {
-    const callbacks = this.listeners.get(event);
-    if (callbacks) {
-      const index = callbacks.indexOf(callback);
-      if (index > -1) {
-        callbacks.splice(index, 1);
-      }
-    }
-  }
-
-  static dispatchEvent(event: string, data?: any): void {
-    const callbacks = this.listeners.get(event);
-    if (callbacks) {
-      callbacks.forEach(callback => callback(data));
-    }
-  }
-
-  static reset(): void {
-    this.speaking = false;
-    this.paused = false;
-    this.pending = false;
-    this.voices = [];
-    this.listeners.clear();
-  }
-}
-
-// Mock the global speechSynthesis
-global.speechSynthesis = MockSpeechSynthesis as any;
-global.SpeechSynthesisUtterance = MockSpeechSynthesisUtterance as any;
+// Mock global speechSynthesis and window object using Vitest
+vi.stubGlobal('speechSynthesis', mockSpeechSynthesis);
+vi.stubGlobal('SpeechSynthesisUtterance', mockSpeechSynthesisUtterance);
+vi.stubGlobal('window', {
+  speechSynthesis: mockSpeechSynthesis,
+  SpeechSynthesisUtterance: mockSpeechSynthesisUtterance
+});
 
 // Mock voices
 const mockVoices: SpeechSynthesisVoice[] = [
@@ -115,8 +41,14 @@ describe('TTSEngine', () => {
   let engine: TTSEngine;
 
   beforeEach(() => {
-    MockSpeechSynthesis.reset();
-    MockSpeechSynthesis.voices = mockVoices;
+    // Reset mocks
+    vi.clearAllMocks();
+    
+    // Setup fresh mocks
+    mockSpeechSynthesis.getVoices.mockReturnValue(mockVoices);
+    mockSpeechSynthesis.speaking = false;
+    mockSpeechSynthesis.pending = false;
+    
     engine = new TTSEngine();
   });
 

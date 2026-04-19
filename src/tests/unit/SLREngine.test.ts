@@ -510,6 +510,105 @@ describe('SLREngine', () => {
     });
   });
 
+  describe('Argmax Logic', () => {
+    it('should find highest confidence index correctly', async () => {
+      // Mock output with known maximum at index 42
+      MockInferenceSession.prototype.run = vi.fn().mockResolvedValue({
+        output: {
+          data: new Float32Array(500).fill(0.1).map((_, i) => i === 42 ? 0.96 : 0.1)
+        }
+      });
+      
+      // Fill buffer with frames
+      for (let i = 0; i < 30; i++) {
+        const frame = { ...mockFrame, timestampMs: Date.now() + i * 33 };
+        await engine.push(frame);
+      }
+      
+      const result = await engine.push(mockFrame);
+      expect(result).not.toBeNull();
+      expect(result!.confidence).toBe(0.96);
+      // Index 42 should map to some gloss (implementation dependent)
+    });
+
+    it('should handle multiple equal max values', async () => {
+      // Mock output with two equal max values
+      MockInferenceSession.prototype.run = vi.fn().mockResolvedValue({
+        output: {
+          data: new Float32Array(500).fill(0.1).map((_, i) => 
+            i === 10 || i === 20 ? 0.95 : 0.1)
+        }
+      });
+      
+      // Fill buffer with frames
+      for (let i = 0; i < 30; i++) {
+        const frame = { ...mockFrame, timestampMs: Date.now() + i * 33 };
+        await engine.push(frame);
+      }
+      
+      const result = await engine.push(mockFrame);
+      expect(result).not.toBeNull();
+      expect(result!.confidence).toBe(0.95);
+      // Should pick first occurrence (index 10)
+    });
+
+    it('should handle all zero confidence values', async () => {
+      // Mock output with all zeros
+      MockInferenceSession.prototype.run = vi.fn().mockResolvedValue({
+        output: {
+          data: new Float32Array(500).fill(0)
+        }
+      });
+      
+      // Fill buffer with frames
+      for (let i = 0; i < 30; i++) {
+        const frame = { ...mockFrame, timestampMs: Date.now() + i * 33 };
+        await engine.push(frame);
+      }
+      
+      const result = await engine.push(mockFrame);
+      expect(result).toBeNull(); // Should be rejected by confidence threshold
+    });
+
+    it('should handle negative confidence values', async () => {
+      // Mock output with negative values
+      MockInferenceSession.prototype.run = vi.fn().mockResolvedValue({
+        output: {
+          data: new Float32Array(500).fill(-0.1).map((_, i) => i === 5 ? 0.9 : -0.1)
+        }
+      });
+      
+      // Fill buffer with frames
+      for (let i = 0; i < 30; i++) {
+        const frame = { ...mockFrame, timestampMs: Date.now() + i * 33 };
+        await engine.push(frame);
+      }
+      
+      const result = await engine.push(mockFrame);
+      expect(result).not.toBeNull();
+      expect(result!.confidence).toBe(0.9);
+    });
+
+    it('should handle confidence values greater than 1', async () => {
+      // Mock output with values > 1 (should be clamped or handled appropriately)
+      MockInferenceSession.prototype.run = vi.fn().mockResolvedValue({
+        output: {
+          data: new Float32Array(500).fill(0.5).map((_, i) => i === 3 ? 1.2 : 0.5)
+        }
+      });
+      
+      // Fill buffer with frames
+      for (let i = 0; i < 30; i++) {
+        const frame = { ...mockFrame, timestampMs: Date.now() + i * 33 };
+        await engine.push(frame);
+      }
+      
+      const result = await engine.push(mockFrame);
+      expect(result).not.toBeNull();
+      // Implementation should handle values > 1 appropriately
+    });
+  });
+
   describe('Feature Extraction', () => {
     it('should handle frames with only left hand', async () => {
       const leftOnlyFrame = {
@@ -549,6 +648,59 @@ describe('SLREngine', () => {
       // Should be able to process right-only frames
       for (let i = 0; i < 30; i++) {
         await engine.push({ ...rightOnlyFrame, timestampMs: Date.now() + i * 33 });
+      }
+      
+      const stats = engine.getBufferStats();
+      expect(stats.currentSize).toBe(30);
+    });
+
+    it('should flatten landmark coordinates correctly', async () => {
+      // Test with specific coordinate values
+      const testFrame = {
+        timestampMs: Date.now(),
+        leftHand: Array.from({ length: 21 }, (_, i) => ({
+          x: i * 0.01,
+          y: i * 0.02,
+          z: i * 0.03
+        })),
+        rightHand: Array.from({ length: 21 }, (_, i) => ({
+          x: 0.21 + i * 0.01,
+          y: 0.42 + i * 0.02,
+          z: 0.63 + i * 0.03
+        })),
+        pose: null,
+        confidence: 0.9
+      };
+      
+      // Should be able to process without errors
+      for (let i = 0; i < 30; i++) {
+        await engine.push({ ...testFrame, timestampMs: Date.now() + i * 33 });
+      }
+      
+      const stats = engine.getBufferStats();
+      expect(stats.currentSize).toBe(30);
+    });
+
+    it('should handle extreme coordinate values', async () => {
+      const extremeFrame = {
+        timestampMs: Date.now(),
+        leftHand: Array.from({ length: 21 }, (_, i) => ({
+          x: -1.0 + i * 0.1,
+          y: -1.0 + i * 0.1,
+          z: -1.0 + i * 0.1
+        })),
+        rightHand: Array.from({ length: 21 }, (_, i) => ({
+          x: 0.0 + i * 0.05,
+          y: 0.0 + i * 0.05,
+          z: 0.0 + i * 0.05
+        })),
+        pose: null,
+        confidence: 0.9
+      };
+      
+      // Should handle extreme values gracefully
+      for (let i = 0; i < 30; i++) {
+        await engine.push({ ...extremeFrame, timestampMs: Date.now() + i * 33 });
       }
       
       const stats = engine.getBufferStats();

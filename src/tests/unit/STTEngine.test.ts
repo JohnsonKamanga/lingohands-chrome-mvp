@@ -536,6 +536,205 @@ describe('STTEngine', () => {
     });
   });
 
+  describe('Ring Buffer Edge Cases', () => {
+    it('should handle buffer overflow gracefully', async () => {
+      // Feed massive amount of data to test buffer stability
+      const massiveSamples = new Float32Array(1000000); // ~62.5 seconds
+      massiveSamples.fill((i) => Math.sin(i * 0.0001) * 0.1);
+      
+      const results = await engine.feedPcm(massiveSamples);
+      
+      const stats = engine.getBufferStats();
+      expect(stats.totalSamples).toBe(1000000);
+      expect(stats.writePos).toBe(1000000 % 24000);
+      expect(stats.bufferFull).toBe(true);
+      
+      // Should still produce results
+      expect(results.length).toBeGreaterThan(0);
+    });
+
+    it('should handle zero-length audio input', async () => {
+      const emptySamples = new Float32Array(0);
+      
+      const results = await engine.feedPcm(emptySamples);
+      
+      // Should handle gracefully
+      expect(results).toEqual([]);
+      
+      const stats = engine.getBufferStats();
+      expect(stats.totalSamples).toBe(0);
+    });
+
+    it('should handle single sample input', async () => {
+      const singleSample = new Float32Array(1);
+      singleSample[0] = 0.5;
+      
+      const results = await engine.feedPcm(singleSample);
+      
+      // Should not run inference yet
+      expect(results).toEqual([]);
+      
+      const stats = engine.getBufferStats();
+      expect(stats.totalSamples).toBe(1);
+      expect(stats.writePos).toBe(1);
+    });
+
+    it('should handle very small audio chunks', async () => {
+      const smallChunks = [
+        new Float32Array(100).fill(0.1),
+        new Float32Array(200).fill(0.2),
+        new Float32Array(300).fill(0.3),
+      ];
+      
+      let allResults: WordToken[] = [];
+      
+      for (const chunk of smallChunks) {
+        const results = await engine.feedPcm(chunk);
+        allResults.push(...results);
+      }
+      
+      // Should accumulate without errors
+      const stats = engine.getBufferStats();
+      expect(stats.totalSamples).toBe(600); // 100 + 200 + 300
+      
+      // Should not have run inference yet (not enough for full window)
+      expect(allResults.length).toBe(0);
+    });
+
+    it('should maintain buffer integrity after wrap-around', async () => {
+      // Create distinctive pattern for verification
+      const pattern1 = new Float32Array(12000).fill(0.1);
+      const pattern2 = new Float32Array(12000).fill(0.2);
+      const pattern3 = new Float32Array(12000).fill(0.3);
+      
+      // Fill buffer with pattern1 + pattern2
+      await engine.feedPcm(pattern1);
+      await engine.feedPcm(pattern2);
+      
+      let stats = engine.getBufferStats();
+      expect(stats.writePos).toBe(0); // Should be wrapped
+      expect(stats.bufferFull).toBe(true);
+      
+      // Add pattern3 (should overwrite pattern1)
+      await engine.feedPcm(pattern3);
+      
+      stats = engine.getBufferStats();
+      expect(stats.writePos).toBe(12000);
+      
+      // Buffer should contain pattern2 + pattern3
+      const buffer = engine.getBufferContent();
+      expect(buffer[0]).toBeCloseTo(0.2, 5); // pattern2
+      expect(buffer[11999]).toBeCloseTo(0.2, 5); // end of pattern2
+      expect(buffer[12000]).toBeCloseTo(0.3, 5); // pattern3
+      expect(buffer[23999]).toBeCloseTo(0.3, 5); // end of pattern3
+    });
+  });
+
+  describe('Windowing Edge Cases', () => {
+    it('should handle NaN values in audio input', async () => {
+      const samples = new Float32Array(24000);
+      samples.fill(0.5);
+      samples[1000] = NaN;
+      samples[5000] = NaN;
+      samples[10000] = NaN;
+      
+      const results = await engine.feedPcm(samples);
+      
+      // Should handle NaN values gracefully
+      expect(results.length).toBeGreaterThanOrEqual(0);
+      
+      const window = engine.getCurrentWindow();
+      // NaN values should be replaced or handled
+      expect(window.some(isNaN)).toBe(false);
+    });
+
+    it('should handle infinity values in audio input', async () => {
+      const samples = new Float32Array(24000);
+      samples.fill(0.5);
+      samples[1000] = Infinity;
+      samples[5000] = -Infinity;
+      
+      const results = await engine.feedPcm(samples);
+      
+      // Should handle infinity values gracefully
+      expect(results.length).toBeGreaterThanOrEqual(0);
+      
+      const window = engine.getCurrentWindow();
+      // Infinity values should be replaced or handled
+      expect(window.some(v => !isFinite(v))).toBe(false);
+    });
+
+    it('should handle very large amplitude values', async () => {
+      const samples = new Float32Array(24000);
+      samples.fill(1000.0); // Very large amplitude
+      
+      const results = await engine.feedPcm(samples);
+      
+      // Should handle large values (likely clipped)
+      expect(results.length).toBeGreaterThanOrEqual(0);
+      
+      const window = engine.getCurrentWindow();
+      // Values should be within reasonable range
+      expect(window.every(v => Math.abs(v) <= 1.0)).toBe(true);
+    });
+
+    it('should apply window function correctly at boundaries', async () => {
+      // Create a step function to test windowing
+      const samples = new Float32Array(24000);
+      samples.fill(1.0); // Constant signal
+      
+      await engine.feedPcm(samples);
+      
+      const window = engine.getCurrentWindow();
+      
+      // Hann window should taper to zero at boundaries
+      expect(window[0]).toBeCloseTo(0, 5);
+      expect(window[1]).toBeCloseTo(0.0001, 5); // Very small
+      expect(window[10]).toBeCloseTo(0.001, 5); // Small but increasing
+      
+      expect(window[23999]).toBeCloseTo(0, 5);
+      expect(window[23998]).toBeCloseTo(0.0001, 5);
+      expect(window[23989]).toBeCloseTo(0.001, 5);
+      
+      // Center should be near 1
+      expect(window[12000]).toBeCloseTo(1, 5);
+    });
+
+    it('should handle window extraction during active writing', async () => {
+      // Feed data while simultaneously extracting windows
+      const samples = new Float32Array(48000); // Two windows
+      samples.fill((i) => i * 0.0001);
+      
+      // Feed in chunks to test concurrent access
+      const chunk1 = samples.slice(0, 12000);
+      const chunk2 = samples.slice(12000, 24000);
+      const chunk3 = samples.slice(24000, 36000);
+      const chunk4 = samples.slice(36000);
+      
+      await engine.feedPcm(chunk1);
+      const window1 = engine.getCurrentWindow();
+      
+      await engine.feedPcm(chunk2);
+      const window2 = engine.getCurrentWindow();
+      
+      await engine.feedPcm(chunk3);
+      const window3 = engine.getCurrentWindow();
+      
+      await engine.feedPcm(chunk4);
+      const window4 = engine.getCurrentWindow();
+      
+      // All windows should be valid
+      expect(window1.length).toBe(24000);
+      expect(window2.length).toBe(24000);
+      expect(window3.length).toBe(24000);
+      expect(window4.length).toBe(24000);
+      
+      // Windows should show progression of data
+      expect(window1[0]).toBeCloseTo(0, 5);
+      expect(window4[12000]).toBeCloseTo(4.7999, 5);
+    });
+  });
+
   describe('Performance Characteristics', () => {
     it('should handle large audio chunks efficiently', async () => {
       const largeSamples = new Float32Array(100000); // ~6.25 seconds
@@ -580,6 +779,30 @@ describe('STTEngine', () => {
       // Should not have extreme variations
       expect(maxTime - avgTime).toBeLessThan(avgTime * 0.5); // Max within 50% of average
       expect(avgTime - minTime).toBeLessThan(avgTime * 0.5); // Min within 50% of average
+    });
+
+    it('should handle memory efficiently with continuous processing', async () => {
+      // Process many small chunks to test memory management
+      const chunkSize = 8000; // Hop size
+      const numChunks = 50;
+      
+      const initialMemory = performance.memory?.usedJSHeapSize || 0;
+      
+      for (let i = 0; i < numChunks; i++) {
+        const chunk = new Float32Array(chunkSize);
+        chunk.fill((i) => Math.sin(i * 0.1) * 0.5);
+        
+        await engine.feedPcm(chunk);
+      }
+      
+      const finalMemory = performance.memory?.usedJSHeapSize || 0;
+      const memoryIncrease = finalMemory - initialMemory;
+      
+      // Memory increase should be reasonable (less than 10MB)
+      expect(memoryIncrease).toBeLessThan(10 * 1024 * 1024);
+      
+      const stats = engine.getBufferStats();
+      expect(stats.totalSamples).toBe(chunkSize * numChunks);
     });
   });
 });

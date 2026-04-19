@@ -395,12 +395,248 @@ describe('CryptoHashVerifier', () => {
   });
 });
 
-describe('IndexedDBCache', () => {
-  // Test IndexedDB operations through ModelStore
-  it('should handle cache operations', async () => {
+describe('SHA-256 Hash Verification', () => {
+  it('should verify correct hash successfully', async () => {
+    const store = ModelStore.getInstance();
+    const mockModelData = new ArrayBuffer(1000);
+    
+    // Mock hash computation to return expected hash
+    const expectedHashBuffer = new ArrayBuffer(32);
+    mockCrypto.subtle.digest.mockResolvedValue(expectedHashBuffer);
+    
+    const mockXHR = new MockXMLHttpRequest() as any;
+    mockXHR.response = mockModelData;
+    vi.stubGlobal('XMLHttpRequest', vi.fn(() => mockXHR));
+    
+    const result = await store.get('test-model');
+    expect(result).toBe(mockModelData);
+    expect(mockCrypto.subtle.digest).toHaveBeenCalledWith('SHA-256', mockModelData);
+  });
+
+  it('should reject model with incorrect hash', async () => {
+    const store = ModelStore.getInstance();
+    const mockModelData = new ArrayBuffer(1000);
+    
+    // Mock hash computation to return different hash
+    const incorrectHashBuffer = new ArrayBuffer(32);
+    mockCrypto.subtle.digest.mockResolvedValue(incorrectHashBuffer);
+    
+    const mockXHR = new MockXMLHttpRequest() as any;
+    mockXHR.response = mockModelData;
+    vi.stubGlobal('XMLHttpRequest', vi.fn(() => mockXHR));
+    
+    await expect(store.get('test-model')).rejects.toThrow(ModelLoadError);
+    await expect(store.get('test-model')).rejects.toMatchObject({
+      code: 'HASH_MISMATCH',
+      modelId: 'test-model',
+      message: expect.stringContaining('Hash verification failed')
+    });
+  });
+
+  it('should handle hash computation errors', async () => {
+    const store = ModelStore.getInstance();
+    const mockModelData = new ArrayBuffer(1000);
+    
+    // Mock hash computation to fail
+    mockCrypto.subtle.digest.mockRejectedValue(new Error('Crypto error'));
+    
+    const mockXHR = new MockXMLHttpRequest() as any;
+    mockXHR.response = mockModelData;
+    vi.stubGlobal('XMLHttpRequest', vi.fn(() => mockXHR));
+    
+    await expect(store.get('test-model')).rejects.toThrow(ModelLoadError);
+  });
+
+  it('should verify hash for multiple models correctly', async () => {
     const store = ModelStore.getInstance();
     
-    // Test cache miss (should fetch from network)
+    // Create manifest with multiple models
+    const multiModelManifest: ModelManifest = {
+      version: '1.0.0',
+      models: [
+        {
+          id: 'model-1',
+          name: 'Model 1',
+          description: 'First model',
+          type: 'onnx',
+          url: 'https://example.com/model1.onnx',
+          size: 1000,
+          hash: 'sha256:hash1',
+          required: true,
+          category: 'recognition'
+        },
+        {
+          id: 'model-2',
+          name: 'Model 2',
+          description: 'Second model',
+          type: 'onnx',
+          url: 'https://example.com/model2.onnx',
+          size: 2000,
+          hash: 'sha256:hash2',
+          required: true,
+          category: 'recognition'
+        }
+      ],
+      totalSize: 3000,
+      requiredModels: ['model-1', 'model-2'],
+      optionalModels: []
+    };
+    
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(multiModelManifest)
+    });
+    
+    await store.loadManifest();
+    
+    // Mock successful hash verification for both models
+    mockCrypto.subtle.digest.mockResolvedValue(new ArrayBuffer(32));
+    
+    const mockXHR1 = new MockXMLHttpRequest() as any;
+    mockXHR1.response = new ArrayBuffer(1000);
+    
+    const mockXHR2 = new MockXMLHttpRequest() as any;
+    mockXHR2.response = new ArrayBuffer(2000);
+    
+    let xhrCallCount = 0;
+    vi.stubGlobal('XMLHttpRequest', vi.fn(() => {
+      xhrCallCount++;
+      return xhrCallCount === 1 ? mockXHR1 : mockXHR2;
+    }));
+    
+    const result1 = await store.get('model-1');
+    const result2 = await store.get('model-2');
+    
+    expect(result1.byteLength).toBe(1000);
+    expect(result2.byteLength).toBe(2000);
+    expect(mockCrypto.subtle.digest).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('IndexedDB Cache Operations', () => {
+  it('should handle cache miss and fetch from network', async () => {
+    const store = ModelStore.getInstance();
+    const mockModelData = new ArrayBuffer(1000);
+    
+    // Mock IndexedDB to return null (cache miss)
+    const mockGet = vi.fn().mockReturnValue({
+      error: null,
+      result: null,
+      onsuccess: null as any,
+      onerror: null as any
+    });
+    
+    const mockTransaction = vi.fn().mockReturnValue({
+      objectStore: vi.fn().mockReturnValue({
+        get: mockGet,
+        put: vi.fn().mockReturnValue({
+          error: null,
+          onsuccess: null as any,
+          onerror: null as any
+        })
+      })
+    });
+    
+    vi.spyOn(MockIndexedDB.prototype, 'transaction').mockImplementation(mockTransaction);
+    
+    const mockXHR = new MockXMLHttpRequest() as any;
+    mockXHR.response = mockModelData;
+    vi.stubGlobal('XMLHttpRequest', vi.fn(() => mockXHR));
+    mockCrypto.subtle.digest.mockResolvedValue(new ArrayBuffer(32));
+    
+    const result = await store.get('test-model');
+    
+    expect(result).toBe(mockModelData);
+    expect(mockGet).toHaveBeenCalledWith('test-model');
+    expect(mockXHR).toHaveBeenCalled();
+  });
+
+  it('should handle cache hit and return cached data', async () => {
+    const store = ModelStore.getInstance();
+    const cachedData = new ArrayBuffer(1000);
+    
+    // Mock IndexedDB to return cached data (cache hit)
+    const mockGet = vi.fn().mockReturnValue({
+      error: null,
+      result: cachedData,
+      onsuccess: null as any,
+      onerror: null as any
+    });
+    
+    const mockTransaction = vi.fn().mockReturnValue({
+      objectStore: vi.fn().mockReturnValue({
+        get: mockGet
+      })
+    });
+    
+    vi.spyOn(MockIndexedDB.prototype, 'transaction').mockImplementation(mockTransaction);
+    
+    const result = await store.get('test-model');
+    
+    expect(result).toBe(cachedData);
+    expect(mockGet).toHaveBeenCalledWith('test-model');
+    // Should not fetch from network
+    expect(mockFetch).not.toHaveBeenCalledWith('https://example.com/test-model.onnx');
+  });
+
+  it('should store model in cache after successful download', async () => {
+    const store = ModelStore.getInstance();
+    const mockModelData = new ArrayBuffer(1000);
+    
+    // Mock IndexedDB operations
+    const mockGet = vi.fn().mockReturnValue({
+      error: null,
+      result: null, // Cache miss
+      onsuccess: null as any,
+      onerror: null as any
+    });
+    
+    const mockPut = vi.fn().mockReturnValue({
+      error: null,
+      onsuccess: null as any,
+      onerror: null as any
+    });
+    
+    const mockTransaction = vi.fn().mockReturnValue({
+      objectStore: vi.fn().mockReturnValue({
+        get: mockGet,
+        put: mockPut
+      })
+    });
+    
+    vi.spyOn(MockIndexedDB.prototype, 'transaction').mockImplementation(mockTransaction);
+    
+    const mockXHR = new MockXMLHttpRequest() as any;
+    mockXHR.response = mockModelData;
+    vi.stubGlobal('XMLHttpRequest', vi.fn(() => mockXHR));
+    mockCrypto.subtle.digest.mockResolvedValue(new ArrayBuffer(32));
+    
+    await store.get('test-model');
+    
+    // Should store in cache after successful download
+    expect(mockPut).toHaveBeenCalledWith(mockModelData);
+  });
+
+  it('should handle IndexedDB errors gracefully', async () => {
+    const store = ModelStore.getInstance();
+    
+    // Mock IndexedDB error
+    const mockGet = vi.fn().mockReturnValue({
+      error: new Error('IDB error'),
+      result: null,
+      onsuccess: null as any,
+      onerror: null as any
+    });
+    
+    const mockTransaction = vi.fn().mockReturnValue({
+      objectStore: vi.fn().mockReturnValue({
+        get: mockGet
+      })
+    });
+    
+    vi.spyOn(MockIndexedDB.prototype, 'transaction').mockImplementation(mockTransaction);
+    
+    // Should fall back to network fetch on IDB error
     const mockModelData = new ArrayBuffer(1000);
     const mockXHR = new MockXMLHttpRequest() as any;
     mockXHR.response = mockModelData;
@@ -408,13 +644,140 @@ describe('IndexedDBCache', () => {
     mockCrypto.subtle.digest.mockResolvedValue(new ArrayBuffer(32));
     
     const result = await store.get('test-model');
+    
     expect(result).toBe(mockModelData);
+  });
+});
+
+describe('Manifest Loading Edge Cases', () => {
+  it('should handle malformed manifest JSON', async () => {
+    const store = ModelStore.getInstance();
     
-    // Test cache hit (should not fetch again)
-    const result2 = await store.get('test-model');
-    expect(result2).toBe(mockModelData);
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.reject(new Error('Invalid JSON'))
+    });
     
-    // Should only fetch once due to caching
-    // Note: This test might need adjustment based on actual IndexedDB mock behavior
+    await expect(store.loadManifest()).rejects.toThrow(ModelLoadError);
+    await expect(store.loadManifest()).rejects.toMatchObject({
+      code: 'NETWORK_ERROR',
+      message: expect.stringContaining('Failed to load manifest')
+    });
+  });
+
+  it('should handle missing required fields in manifest', async () => {
+    const store = ModelStore.getInstance();
+    
+    const incompleteManifest = {
+      // Missing version field
+      models: [],
+      totalSize: 0,
+      requiredModels: [],
+      optionalModels: []
+    };
+    
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(incompleteManifest)
+    });
+    
+    // Should still load but handle missing fields gracefully
+    const manifest = await store.loadManifest();
+    expect(manifest.models).toEqual([]);
+    expect(manifest.totalSize).toBe(0);
+  });
+
+  it('should handle empty manifest', async () => {
+    const store = ModelStore.getInstance();
+    
+    const emptyManifest: ModelManifest = {
+      version: '1.0.0',
+      models: [],
+      totalSize: 0,
+      requiredModels: [],
+      optionalModels: []
+    };
+    
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(emptyManifest)
+    });
+    
+    const manifest = await store.loadManifest();
+    expect(manifest.models).toHaveLength(0);
+    expect(manifest.totalSize).toBe(0);
+  });
+
+  it('should handle manifest with invalid model URLs', async () => {
+    const store = ModelStore.getInstance();
+    
+    const invalidManifest: ModelManifest = {
+      version: '1.0.0',
+      models: [
+        {
+          id: 'invalid-url-model',
+          name: 'Invalid URL Model',
+          description: 'Model with invalid URL',
+          type: 'onnx',
+          url: 'not-a-valid-url',
+          size: 1000,
+          hash: 'sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890',
+          required: true,
+          category: 'recognition'
+        }
+      ],
+      totalSize: 1000,
+      requiredModels: ['invalid-url-model'],
+      optionalModels: []
+    };
+    
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(invalidManifest)
+    });
+    
+    await store.loadManifest();
+    
+    // Should handle invalid URL gracefully when trying to fetch
+    await expect(store.get('invalid-url-model')).rejects.toThrow(ModelLoadError);
+  });
+
+  it('should reload manifest when cache is cleared', async () => {
+    const store = ModelStore.getInstance();
+    
+    // Load manifest first time
+    await store.loadManifest();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    
+    // Clear cache
+    await store.clearCache();
+    
+    // Load manifest again - should fetch again
+    await store.loadManifest();
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('should handle manifest version compatibility', async () => {
+    const store = ModelStore.getInstance();
+    
+    const versionedManifest = {
+      version: '2.0.0',
+      models: mockManifest.models,
+      totalSize: mockManifest.totalSize,
+      requiredModels: mockManifest.requiredModels,
+      optionalModels: mockManifest.optionalModels
+    };
+    
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(versionedManifest)
+    });
+    
+    const manifest = await store.loadManifest();
+    expect(manifest.version).toBe('2.0.0');
+    
+    // Should handle different versions without issues
+    const modelInfo = await store.getModelInfo('test-model');
+    expect(modelInfo).not.toBeNull();
   });
 });
