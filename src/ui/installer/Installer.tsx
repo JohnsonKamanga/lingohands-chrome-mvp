@@ -218,207 +218,206 @@ const Installer: React.FC = () => {
     state => manifest.requiredModels.includes(state.modelId) ? state.status === 'completed' : true
   );
 
-  const containerStyles: React.CSSProperties = {
-    maxWidth: '800px',
-    margin: '0 auto',
-    padding: '24px',
-    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    color: '#202124',
-  };
+  const containerClasses = [
+    'max-w-4xl',
+    'mx-auto',
+    'p-8',
+    'bg-white',
+    'rounded-xl',
+    'shadow-lg',
+  ].join(' ');
 
-  const headerStyles: React.CSSProperties = {
-    textAlign: 'center',
-    marginBottom: '48px',
-  };
+  const headerClasses = [
+    'text-center',
+    'mb-12',
+  ].join(' ');
 
-  const titleStyles: React.CSSProperties = {
-    fontSize: '32px',
-    fontWeight: '600',
-    color: '#202124',
-    margin: '0 0 16px 0',
-  };
+  const titleClasses = [
+    'text-4xl',
+    'font-bold',
+    'text-secondary-900',
+    'mb-4',
+  ].join(' ');
 
-  const subtitleStyles: React.CSSProperties = {
-    fontSize: '18px',
-    color: '#5f6368',
-    margin: '0',
-    lineHeight: '1.5',
-  };
+  const subtitleClasses = [
+    'text-base',
+    'text-secondary-700',
+    'leading-relaxed',
+  ].join(' ');
 
-  const sectionStyles: React.CSSProperties = {
-    marginBottom: '32px',
-    padding: '24px',
-    backgroundColor: '#ffffff',
-    borderRadius: '8px',
-    border: '1px solid #dadce0',
-  };
+  const modelHeaderClasses = [
+    'flex',
+    'justify-between',
+    'items-start',
+    'mb-3',
+  ].join(' ');
 
-  const sectionTitleStyles: React.CSSProperties = {
-    fontSize: '20px',
-    fontWeight: '600',
-    color: '#202124',
-    margin: '0 0 16px 0',
-  };
+  const progressBarClasses = [
+    'w-full',
+    'h-2',
+    'bg-secondary-200',
+    'rounded',
+    'overflow-hidden',
+    'mb-2',
+  ].join(' ');
 
-  const modelListStyles: React.CSSProperties = {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '16px',
-  };
+  const progressFillClasses = [
+    'h-full',
+    'bg-primary-600',
+    'transition-all',
+    'duration-300',
+    'rounded',
+  ].join(' ');
 
-  const modelItemStyles: React.CSSProperties = {
-    padding: '16px',
-    border: '1px solid #dadce0',
-    borderRadius: '6px',
-    backgroundColor: '#f8f9fa',
-  };
+  const progressTextClasses = [
+    'flex',
+    'justify-between',
+    'items-center',
+    'text-xs',
+    'text-secondary-700',
+  ].join(' ');
 
-  const modelHeaderStyles: React.CSSProperties = {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: '8px',
-  };
+  const overallProgressClasses = [
+    'mb-8',
+    'p-6',
+    'bg-primary-50',
+    'rounded-lg',
+    'border',
+    'border-primary-600',
+  ].join(' ');
 
-  const modelNameStyles: React.CSSProperties = {
-    fontSize: '16px',
-    fontWeight: '500',
-    color: '#202124',
-    margin: '0',
-  };
+  const overallProgressTitleClasses = [
+    'text-lg',
+    'font-semibold',
+    'text-primary-600',
+    'mb-4',
+  ].join(' ');
 
-  const modelSizeStyles: React.CSSProperties = {
-    fontSize: '14px',
-    color: '#5f6368',
-  };
+  const actionsClasses = [
+    'flex',
+    'gap-4',
+    'justify-center',
+    'mt-8',
+  ].join(' ');
 
-  const modelDescriptionStyles: React.CSSProperties = {
-    fontSize: '14px',
-    color: '#5f6368',
-    margin: '0 0 12px 0',
-    lineHeight: '1.4',
-  };
+  const errorClasses = [
+    'p-4',
+    'bg-error-50',
+    'border',
+    'border-error-500',
+    'text-error-700',
+    'mb-6',
+  ].join(' ');
 
-  const progressBarStyles: React.CSSProperties = {
-    width: '100%',
-    height: '8px',
-    backgroundColor: '#e0e0e0',
-    borderRadius: '4px',
-    overflow: 'hidden',
-    marginBottom: '8px',
-  };
+  const sectionClasses = [
+    'mb-8',
+  ].join(' ');
 
-  const progressFillStyles: React.CSSProperties = {
-    height: '100%',
-    backgroundColor: '#1a73e8',
-    transition: 'width 0.3s ease',
-    borderRadius: '4px',
-  };
+  const sectionTitleClasses = [
+    'text-xl',
+    'font-semibold',
+    'text-secondary-900',
+    'mb-4',
+  ].join(' ');
 
-  const progressTextStyles: React.CSSProperties = {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    fontSize: '12px',
-    color: '#5f6368',
-  };
+  const modelListClasses = [
+    'space-y-4',
+  ].join(' ');
 
+  const modelItemClasses = [
+    'border',
+    'border-secondary-200',
+    'rounded-lg',
+    'p-4',
+    'bg-white',
+    'transition-all',
+    'duration-200',
+  ].join(' ');
 
-  const overallProgressStyles: React.CSSProperties = {
-    marginBottom: '32px',
-    padding: '24px',
-    backgroundColor: '#e8f0fe',
-    borderRadius: '8px',
-    border: '1px solid #1a73e8',
-  };
+  const modelNameClasses = [
+    'text-base',
+    'font-semibold',
+    'text-secondary-900',
+    'mb-2',
+  ].join(' ');
 
-  const overallProgressTitleStyles: React.CSSProperties = {
-    fontSize: '18px',
-    fontWeight: '600',
-    color: '#1a73e8',
-    margin: '0 0 16px 0',
-  };
+  const modelSizeClasses = [
+    'text-xs',
+    'text-secondary-600',
+    'font-medium',
+  ].join(' ');
 
-  const actionsStyles: React.CSSProperties = {
-    display: 'flex',
-    gap: '16px',
-    justifyContent: 'center',
-    marginTop: '32px',
-  };
-
-  const errorStyles: React.CSSProperties = {
-    padding: '16px',
-    backgroundColor: '#fce8e6',
-    border: '1px solid #ea4335',
-    borderRadius: '6px',
-    color: '#d33b27',
-    marginBottom: '24px',
-  };
+  const modelDescriptionClasses = [
+    'text-sm',
+    'text-secondary-700',
+    'mb-4',
+    'leading-normal',
+  ].join(' ');
 
   if (!manifest) {
     return (
-      <div style={containerStyles}>
-        <div style={headerStyles}>
-          <h1 style={titleStyles}>Loading...</h1>
+      <div className={containerClasses}>
+        <div className={headerClasses}>
+          <h1 className={titleClasses}>Loading...</h1>
         </div>
       </div>
     );
   }
 
   return (
-    <div style={containerStyles}>
+    <div className={containerClasses}>
       {/* Header */}
-      <div style={headerStyles}>
-        <h1 style={titleStyles}>Welcome to LingoHands</h1>
-        <p style={subtitleStyles}>
+      <div className={headerClasses}>
+        <h1 className={titleClasses}>Welcome to LingoHands</h1>
+        <p className={subtitleClasses}>
           Let's download the required models to get you started with sign language recognition
         </p>
       </div>
 
       {/* Error Display */}
       {error && (
-        <div style={errorStyles}>
+        <div className={errorClasses}>
           <strong>Error:</strong> {error}
         </div>
       )}
 
       {/* Overall Progress */}
       {isDownloading && (
-        <div style={overallProgressStyles}>
-          <h2 style={overallProgressTitleStyles}>Overall Progress: {overallProgress}%</h2>
-          <div style={progressBarStyles}>
-            <div style={{ ...progressFillStyles, width: `${overallProgress}%` }} />
+        <div className={overallProgressClasses}>
+          <h2 className={overallProgressTitleClasses}>Overall Progress: {overallProgress}%</h2>
+          <div className={progressBarClasses}>
+            <div className={progressFillClasses} style={{ width: `${overallProgress}%` }} />
           </div>
         </div>
       )}
 
       {/* Required Models */}
-      <div style={sectionStyles}>
-        <h2 style={sectionTitleStyles}>Required Models</h2>
-        <div style={modelListStyles}>
+      <div className={sectionClasses}>
+        <h2 className={sectionTitleClasses}>Required Models</h2>
+        <div className={modelListClasses}>
           {manifest.models
             .filter(model => manifest.requiredModels.includes(model.id))
             .map(model => {
               const state = downloadStates[model.id];
               return (
-                <div key={model.id} style={modelItemStyles}>
-                  <div style={modelHeaderStyles}>
-                    <h3 style={modelNameStyles}>{model.name}</h3>
-                    <span style={modelSizeStyles}>{formatSize(model.size)}</span>
+                <div key={model.id} className={modelItemClasses}>
+                  <div className={modelHeaderClasses}>
+                    <h3 className={modelNameClasses}>{model.name}</h3>
+                    <span className={modelSizeClasses}>{formatSize(model.size)}</span>
                   </div>
-                  <p style={modelDescriptionStyles}>{model.description}</p>
+                  <p className={modelDescriptionClasses}>{model.description}</p>
                   {state && (
                     <>
-                      <div style={progressBarStyles}>
+                      <div className={progressBarClasses}>
                         <div 
+                          className={progressFillClasses}
                           style={{ 
-                            ...progressFillStyles, 
                             width: `${state.progress}%`,
                             backgroundColor: getStatusColor(state.status),
                           }} 
                         />
                       </div>
-                      <div style={progressTextStyles}>
+                      <div className={progressTextClasses}>
                         <span style={{ color: getStatusColor(state.status) }}>
                           {getStatusText(state.status)}
                         </span>
@@ -435,20 +434,20 @@ const Installer: React.FC = () => {
       </div>
 
       {/* Optional Models */}
-      <div style={sectionStyles}>
-        <h2 style={sectionTitleStyles}>Optional Models</h2>
-        <div style={modelListStyles}>
+      <div className={sectionClasses}>
+        <h2 className={sectionTitleClasses}>Optional Models</h2>
+        <div className={modelListClasses}>
           {manifest.models
             .filter(model => manifest.optionalModels.includes(model.id))
             .map(model => {
               const state = downloadStates[model.id];
               const isSelected = selectedOptionalModels.has(model.id);
               return (
-                <div key={model.id} style={modelItemStyles}>
-                  <div style={modelHeaderStyles}>
-                    <h3 style={modelNameStyles}>{model.name}</h3>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <span style={modelSizeStyles}>{formatSize(model.size)}</span>
+                <div key={model.id} className={modelItemClasses}>
+                  <div className={modelHeaderClasses}>
+                    <h3 className={modelNameClasses}>{model.name}</h3>
+                    <div className="flex items-center gap-3">
+                      <span className={modelSizeClasses}>{formatSize(model.size)}</span>
                       <Toggle
                         checked={isSelected}
                         onChange={() => handleOptionalModelToggle(model.id)}
@@ -457,19 +456,19 @@ const Installer: React.FC = () => {
                       />
                     </div>
                   </div>
-                  <p style={modelDescriptionStyles}>{model.description}</p>
+                  <p className={modelDescriptionClasses}>{model.description}</p>
                   {isSelected && state && (
                     <>
-                      <div style={progressBarStyles}>
+                      <div className={progressBarClasses}>
                         <div 
+                          className={progressFillClasses}
                           style={{ 
-                            ...progressFillStyles, 
                             width: `${state.progress}%`,
                             backgroundColor: getStatusColor(state.status),
                           }} 
                         />
                       </div>
-                      <div style={progressTextStyles}>
+                      <div className={progressTextClasses}>
                         <span style={{ color: getStatusColor(state.status) }}>
                           {getStatusText(state.status)}
                         </span>
@@ -486,7 +485,7 @@ const Installer: React.FC = () => {
       </div>
 
       {/* Actions */}
-      <div style={actionsStyles}>
+      <div className={actionsClasses}>
         {!isDownloading && (
           <Button
             onClick={startDownload}

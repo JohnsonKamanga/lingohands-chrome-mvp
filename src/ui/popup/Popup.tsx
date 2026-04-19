@@ -9,94 +9,98 @@ import { DownloadButton } from './DownloadButton';
 import { QuickSettings } from './QuickSettings';
 
 export const Popup: React.FC = () => {
-  const containerStyles: React.CSSProperties = {
-    width: '360px',
-    minHeight: '480px',
-    maxHeight: '600px',
-    backgroundColor: '#ffffff',
-    borderRadius: '8px',
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
-    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    fontSize: '14px',
-    color: '#202124',
-    display: 'flex',
-    flexDirection: 'column',
-    overflow: 'hidden',
-  };
+  const containerClasses = [
+    'w-90',
+    'min-h-120',
+    'max-h-150',
+    'bg-white',
+    'rounded-lg',
+    'shadow-lg',
+    'text-sm',
+    'text-secondary-900',
+    'flex',
+    'flex-col',
+    'overflow-hidden',
+    'font-sans',
+  ].join(' ');
 
-  const headerStyles: React.CSSProperties = {
-    padding: '16px',
-    borderBottom: '1px solid #dadce0',
-    backgroundColor: '#f8f9fa',
-  };
+  const headerClasses = [
+    'p-4',
+    'border-b',
+    'border-secondary-200',
+    'bg-secondary-50',
+  ].join(' ');
 
-  const titleStyles: React.CSSProperties = {
-    margin: '0',
-    fontSize: '18px',
-    fontWeight: '600',
-    color: '#202124',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '8px',
-  };
+  const titleClasses = [
+    'm-0',
+    'text-lg',
+    'font-semibold',
+    'text-secondary-900',
+    'flex',
+    'items-center',
+    'gap-2',
+  ].join(' ');
 
-  const logoStyles: React.CSSProperties = {
-    width: '24px',
-    height: '24px',
-    backgroundColor: '#1a73e8',
-    borderRadius: '50%',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    color: '#ffffff',
-    fontSize: '12px',
-    fontWeight: 'bold',
-  };
+  const logoClasses = [
+    'w-6',
+    'h-6',
+    'bg-primary-600',
+    'rounded-full',
+    'flex',
+    'items-center',
+    'justify-center',
+    'text-white',
+    'text-xs',
+    'font-bold',
+  ].join(' ');
 
-  const contentStyles: React.CSSProperties = {
-    flex: 1,
-    display: 'flex',
-    flexDirection: 'column',
-    overflow: 'hidden',
-  };
+  const contentClasses = [
+    'flex-1',
+    'flex',
+    'flex-col',
+    'overflow-hidden',
+  ].join(' ');
 
-  const mainContentStyles: React.CSSProperties = {
-    flex: 1,
-    padding: '16px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '16px',
-    overflow: 'hidden',
-  };
+  const mainContentClasses = [
+    'flex-1',
+    'p-4',
+    'flex',
+    'flex-col',
+    'gap-4',
+    'overflow-hidden',
+  ].join(' ');
 
-  const footerStyles: React.CSSProperties = {
-    padding: '16px',
-    borderTop: '1px solid #dadce0',
-    backgroundColor: '#f8f9fa',
-  };
+  const footerClasses = [
+    'p-4',
+    'border-t',
+    'border-secondary-200',
+    'bg-secondary-50',
+  ].join(' ');
 
-  const optionsLinkStyles: React.CSSProperties = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '6px',
-    color: '#1a73e8',
-    textDecoration: 'none',
-    fontSize: '13px',
-    fontWeight: '500',
-    cursor: 'pointer',
-    transition: 'color 0.2s ease',
-  };
+  const optionsLinkClasses = [
+    'inline-flex',
+    'items-center',
+    'gap-1.5',
+    'text-primary-600',
+    'no-underline',
+    'text-xs',
+    'font-medium',
+    'cursor-pointer',
+    'transition-colors',
+    'duration-200',
+    'hover:text-primary-700',
+  ].join(' ');
 
   const handleOptionsClick = () => {
     chrome.runtime.openOptionsPage();
   };
 
   return (
-    <div style={containerStyles}>
+    <div className={containerClasses}>
       {/* Header */}
-      <div style={headerStyles}>
-        <h1 style={titleStyles}>
-          <div style={logoStyles}>
+      <div className={headerClasses}>
+        <h1 className={titleClasses}>
+          <div className={logoClasses}>
             L
           </div>
           LingoHands
@@ -104,8 +108,8 @@ export const Popup: React.FC = () => {
       </div>
 
       {/* Content */}
-      <div style={contentStyles}>
-        <div style={mainContentStyles}>
+      <div className={contentClasses}>
+        <div className={mainContentClasses}>
           {/* Status Bar */}
           <StatusBar />
 
@@ -121,16 +125,10 @@ export const Popup: React.FC = () => {
       </div>
 
       {/* Footer */}
-      <div style={footerStyles}>
+      <div className={footerClasses}>
         <a 
-          style={optionsLinkStyles}
+          className={optionsLinkClasses}
           onClick={handleOptionsClick}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.color = '#1557b0';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.color = '#1a73e8';
-          }}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="3"></circle>

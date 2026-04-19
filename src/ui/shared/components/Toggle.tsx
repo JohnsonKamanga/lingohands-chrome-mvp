@@ -1,5 +1,5 @@
 // Toggle Component
-// LingoHands MVP - Atomic design system toggle with inline styles
+// LingoHands MVP - Atomic design system toggle with Tailwind CSS
 
 import * as React from 'react';
 
@@ -18,91 +18,71 @@ export const Toggle: React.FC<ToggleProps> = ({
   size = 'medium',
   label,
 }) => {
-  const getSizeStyles = () => {
+  const getSizeClasses = () => {
     switch (size) {
       case 'small':
         return {
-          width: '36px',
-          height: '20px',
-          thumbSize: '16px',
-          translateX: '16px',
+          track: 'w-9 h-5',
+          thumb: 'w-4 h-4 translate-x-4',
         };
       case 'medium':
         return {
-          width: '44px',
-          height: '24px',
-          thumbSize: '20px',
-          translateX: '20px',
+          track: 'w-11 h-6',
+          thumb: 'w-5 h-5 translate-x-5',
         };
       case 'large':
         return {
-          width: '52px',
-          height: '28px',
-          thumbSize: '24px',
-          translateX: '24px',
+          track: 'w-13 h-7',
+          thumb: 'w-6 h-6 translate-x-6',
         };
       default:
         return {
-          width: '44px',
-          height: '24px',
-          thumbSize: '20px',
-          translateX: '20px',
+          track: 'w-11 h-6',
+          thumb: 'w-5 h-5 translate-x-5',
         };
     }
   };
 
-  const sizeStyles = getSizeStyles();
+  const sizeClasses = getSizeClasses();
 
-  const toggleStyles: React.CSSProperties = {
-    position: 'relative',
-    display: 'inline-block',
-    width: sizeStyles.width,
-    height: sizeStyles.height,
-    cursor: disabled ? 'not-allowed' : 'pointer',
-    opacity: disabled ? 0.6 : 1,
-    pointerEvents: disabled ? 'none' : 'auto' as const,
-  };
+  const trackClasses = [
+    'relative',
+    'rounded-full',
+    'transition-colors',
+    'duration-200',
+    'ease-in-out',
+    sizeClasses.track,
+    checked ? 'bg-primary-600' : 'bg-secondary-300',
+    disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer',
+  ].join(' ');
 
-  const trackStyles: React.CSSProperties = {
-    position: 'absolute',
-    top: '0',
-    left: '0',
-    right: '0',
-    bottom: '0',
-    backgroundColor: checked ? '#1a73e8' : '#dadce0',
-    transition: 'background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-    borderRadius: '12px',
-    boxShadow: checked ? '0 0 0 1px rgba(26, 115, 232, 0.3)' : 'inset 0 1px 2px rgba(0, 0, 0, 0.1)',
-  };
+  const thumbClasses = [
+    'absolute',
+    'top-1/2',
+    'left-0.5',
+    '-translate-y-1/2',
+    'bg-white',
+    'rounded-full',
+    'shadow-md',
+    'transition-transform',
+    'duration-200',
+    'ease-in-out',
+    sizeClasses.thumb,
+    checked ? sizeClasses.thumb : '',
+  ].join(' ');
 
-  const thumbStyles: React.CSSProperties = {
-    position: 'absolute',
-    top: '50%',
-    left: checked ? `calc(50% + ${parseInt(sizeStyles.translateX) / 2}px)` : '50%',
-    transform: checked 
-      ? `translate(-50%, -50%)` 
-      : `translate(calc(-50% - ${parseInt(sizeStyles.translateX) / 2}px), -50%)`,
-    width: sizeStyles.thumbSize,
-    height: sizeStyles.thumbSize,
-    backgroundColor: '#ffffff',
-    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-    borderRadius: '50%',
-    boxShadow: '0 2px 4px rgba(0, 0, 0, 0.2)',
-  };
+  const containerClasses = [
+    'flex',
+    'items-center',
+    'gap-2',
+  ].join(' ');
 
-  const containerStyles: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '12px',
-    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    fontSize: size === 'small' ? '14px' : size === 'large' ? '18px' : '16px',
-    color: '#202124',
-  };
-
-  const labelStyles: React.CSSProperties = {
-    cursor: disabled ? 'not-allowed' : 'pointer',
-    userSelect: 'none',
-  };
+  const labelClasses = [
+    'text-sm',
+    'text-secondary-900',
+    disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+    'select-none',
+  ].join(' ');
 
   const handleClick = () => {
     if (!disabled) {
@@ -110,30 +90,29 @@ export const Toggle: React.FC<ToggleProps> = ({
     }
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      onChange(!checked);
+    }
+  };
+
   return (
-    <div style={containerStyles}>
+    <div className={containerClasses}>
       <div
-        style={toggleStyles}
+        className={trackClasses}
         onClick={handleClick}
-        onMouseEnter={(e) => {
-          if (!disabled) {
-            e.currentTarget.style.opacity = '0.8';
-          }
-        }}
-        onMouseLeave={(e) => {
-          if (!disabled) {
-            e.currentTarget.style.opacity = '1';
-          }
-        }}
+        role="switch"
+        aria-checked={checked}
+        tabIndex={disabled ? -1 : 0}
+        onKeyDown={handleKeyDown}
       >
-        <div style={trackStyles}>
-          <div style={thumbStyles} />
-        </div>
+        <div className={thumbClasses} />
       </div>
       {label && (
-        <label style={labelStyles} onClick={handleClick}>
+        <span className={labelClasses} onClick={handleClick}>
           {label}
-        </label>
+        </span>
       )}
     </div>
   );

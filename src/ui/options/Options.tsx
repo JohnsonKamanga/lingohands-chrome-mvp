@@ -79,71 +79,68 @@ const Options: React.FC = () => {
     ttsSpeed,
   ]);
 
-  const containerStyles: React.CSSProperties = {
-    maxWidth: '800px',
-    margin: '0 auto',
-    padding: '24px',
-    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    color: '#202124',
-  };
+  const containerClasses = [
+    'max-w-4xl',
+    'mx-auto',
+    'p-6',
+    'bg-white',
+    'rounded-lg',
+    'shadow-md',
+  ].join(' ');
 
-  const headerStyles: React.CSSProperties = {
-    marginBottom: '32px',
-  };
+  const headerClasses = [
+    'mb-8',
+  ].join(' ');
 
-  const titleStyles: React.CSSProperties = {
-    fontSize: '28px',
-    fontWeight: '600',
-    color: '#202124',
-    margin: '0 0 8px 0',
-  };
+  const titleClasses = [
+    'text-2xl',
+    'font-semibold',
+    'text-secondary-900',
+    'mb-2',
+  ].join(' ');
 
-  const subtitleStyles: React.CSSProperties = {
-    fontSize: '16px',
-    color: '#5f6368',
-    margin: '0',
-  };
+  const subtitleClasses = [
+    'text-sm',
+    'text-secondary-700',
+    'm-0',
+  ].join(' ');
 
-  const sectionStyles: React.CSSProperties = {
-    marginBottom: '32px',
-    padding: '24px',
-    backgroundColor: '#ffffff',
-    borderRadius: '8px',
-    border: '1px solid #dadce0',
-  };
+  const sectionClasses = [
+    'mb-8',
+  ].join(' ');
 
-  const sectionTitleStyles: React.CSSProperties = {
-    fontSize: '20px',
-    fontWeight: '600',
-    color: '#202124',
-    margin: '0 0 20px 0',
-  };
+  const sectionTitleClasses = [
+    'text-lg',
+    'font-semibold',
+    'text-secondary-900',
+    'mb-2',
+  ].join(' ');
 
-  const sectionDescriptionStyles: React.CSSProperties = {
-    fontSize: '14px',
-    color: '#5f6368',
-    margin: '0 0 24px 0',
-    lineHeight: '1.5',
-  };
+  const sectionDescriptionClasses = [
+    'text-sm',
+    'text-secondary-700',
+    'mb-6',
+  ].join(' ');
 
-  const formGridStyles: React.CSSProperties = {
-    display: 'grid',
-    gridTemplateColumns: '1fr 1fr',
-    gap: '24px',
-  };
+  const formGridClasses = [
+    'grid',
+    'grid-cols-2',
+    'gap-6',
+  ].join(' ');
 
-  const fullWidthStyles: React.CSSProperties = {
-    gridColumn: '1 / -1',
-  };
+  const fullWidthClasses = [
+    'col-span-2',
+  ].join(' ');
 
-  const actionsStyles: React.CSSProperties = {
-    display: 'flex',
-    gap: '12px',
-    justifyContent: 'flex-end',
-    marginTop: '32px',
-    paddingTop: '24px',
-    borderTop: '1px solid #dadce0',
-  };
+  const actionsClasses = [
+    'flex',
+    'gap-3',
+    'justify-end',
+    'mt-8',
+    'pt-6',
+    'border-t',
+    'border-secondary-200',
+  ].join(' ');
 
   
   const sttSourceOptions = [
@@ -223,52 +220,52 @@ const Options: React.FC = () => {
   };
 
   return (
-    <div style={containerStyles}>
+    <div className={containerClasses}>
       {/* Header */}
-      <div style={headerStyles}>
-        <h1 style={titleStyles}>LingoHands Settings</h1>
-        <p style={subtitleStyles}>
-          Configure your sign language recognition and avatar preferences
+      <div className={headerClasses}>
+        <h1 className={titleClasses}>LingoHands Settings</h1>
+        <p className={subtitleClasses}>
+          Customize your sign language recognition and avatar experience
         </p>
       </div>
 
       {/* Recognition Settings */}
-      <div style={sectionStyles}>
-        <h2 style={sectionTitleStyles}>Recognition Settings</h2>
-        <p style={sectionDescriptionStyles}>
-          Adjust how the system detects and processes sign language and speech
+      <div className={sectionClasses}>
+        <h2 className={sectionTitleClasses}>Recognition Settings</h2>
+        <p className={sectionDescriptionClasses}>
+          Configure confidence thresholds and input sources
         </p>
         
-        <div style={formGridStyles}>
-          <div style={fullWidthStyles}>
+        <div className={formGridClasses}>
+          <Select
+            value={sttSource}
+            onChange={(value) => updateSettings({ sttSource: value as 'mic' | 'system' })}
+            options={sttSourceOptions}
+            label="STT Source"
+          />
+
+          <div className={fullWidthClasses}>
             <Slider
               value={confidenceThreshold * 100}
               onChange={(value) => updateSettings({ confidenceThreshold: value / 100 })}
               min={50}
               max={90}
-              step={1}
+              step={5}
               label="Confidence Threshold"
               showValue={true}
             />
           </div>
-
-          <Select
-            value={sttSource}
-            onChange={(value) => updateSettings({ sttSource: value as 'mic' | 'system' })}
-            options={sttSourceOptions}
-            label="Speech Recognition Source"
-          />
         </div>
       </div>
 
       {/* Caption Settings */}
-      <div style={sectionStyles}>
-        <h2 style={sectionTitleStyles}>Caption Display</h2>
-        <p style={sectionDescriptionStyles}>
+      <div className={sectionClasses}>
+        <h2 className={sectionTitleClasses}>Caption Display</h2>
+        <p className={sectionDescriptionClasses}>
           Customize how captions appear on your screen
         </p>
         
-        <div style={formGridStyles}>
+        <div className={formGridClasses}>
           <Select
             value={captionPosition}
             onChange={(value) => updateSettings({ captionPosition: value as 'bottom' | 'top' })}
@@ -286,13 +283,13 @@ const Options: React.FC = () => {
       </div>
 
       {/* Avatar Settings */}
-      <div style={sectionStyles}>
-        <h2 style={sectionTitleStyles}>Avatar Settings</h2>
-        <p style={sectionDescriptionStyles}>
+      <div className={sectionClasses}>
+        <h2 className={sectionTitleClasses}>Avatar Settings</h2>
+        <p className={sectionDescriptionClasses}>
           Configure the avatar appearance and behavior
         </p>
         
-        <div style={formGridStyles}>
+        <div className={formGridClasses}>
           <Select
             value={avatarMode}
             onChange={(value) => updateSettings({ avatarMode: value as 'pip' | 'side' | 'hidden' })}
@@ -307,7 +304,7 @@ const Options: React.FC = () => {
             label="Skin Tone"
           />
 
-          <div style={fullWidthStyles}>
+          <div className={fullWidthClasses}>
             <Slider
               value={emaAlpha * 100}
               onChange={(value) => updateSettings({ emaAlpha: value / 100 })}
@@ -319,7 +316,7 @@ const Options: React.FC = () => {
             />
           </div>
 
-          <div style={fullWidthStyles}>
+          <div className={fullWidthClasses}>
             <Slider
               value={slerpSpeed}
               onChange={(value) => updateSettings({ slerpSpeed: value })}
@@ -334,14 +331,14 @@ const Options: React.FC = () => {
       </div>
 
       {/* Text-to-Speech Settings */}
-      <div style={sectionStyles}>
-        <h2 style={sectionTitleStyles}>Text-to-Speech</h2>
-        <p style={sectionDescriptionStyles}>
+      <div className={sectionClasses}>
+        <h2 className={sectionTitleClasses}>Text-to-Speech</h2>
+        <p className={sectionDescriptionClasses}>
           Configure spoken feedback for recognized signs and words
         </p>
         
-        <div style={formGridStyles}>
-          <div style={fullWidthStyles}>
+        <div className={formGridClasses}>
+          <div className={fullWidthClasses}>
             <Toggle
               checked={ttsEnabled}
               onChange={(enabled) => updateSettings({ ttsEnabled: enabled })}
@@ -358,7 +355,7 @@ const Options: React.FC = () => {
             disabled={!ttsEnabled}
           />
 
-          <div style={fullWidthStyles}>
+          <div className={fullWidthClasses}>
             <Slider
               value={ttsSpeed}
               onChange={(value) => updateSettings({ ttsSpeed: value })}
@@ -374,7 +371,7 @@ const Options: React.FC = () => {
       </div>
 
       {/* Actions */}
-      <div style={actionsStyles}>
+      <div className={actionsClasses}>
         <Button
           onClick={handleReset}
           variant="secondary"

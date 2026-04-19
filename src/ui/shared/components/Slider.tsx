@@ -1,5 +1,5 @@
 // Slider Component
-// LingoHands MVP - Atomic design system slider with inline styles
+// LingoHands MVP - Atomic design system slider with Tailwind CSS
 
 import * as React from 'react';
 
@@ -26,168 +26,186 @@ export const Slider: React.FC<SliderProps> = ({
   label,
   showValue = true,
 }) => {
-  const getSizeStyles = () => {
+  const getSizeClasses = () => {
     switch (size) {
       case 'small':
         return {
-          trackHeight: '4px',
-          thumbSize: '16px',
-          fontSize: '14px',
+          track: 'h-1',
+          thumb: 'w-4 h-4',
+          fontSize: 'text-sm',
         };
       case 'medium':
         return {
-          trackHeight: '6px',
-          thumbSize: '20px',
-          fontSize: '16px',
+          track: 'h-1.5',
+          thumb: 'w-5 h-5',
+          fontSize: 'text-base',
         };
       case 'large':
         return {
-          trackHeight: '8px',
-          thumbSize: '24px',
-          fontSize: '18px',
+          track: 'h-2',
+          thumb: 'w-6 h-6',
+          fontSize: 'text-lg',
         };
       default:
         return {
-          trackHeight: '6px',
-          thumbSize: '20px',
-          fontSize: '16px',
+          track: 'h-1.5',
+          thumb: 'w-5 h-5',
+          fontSize: 'text-base',
         };
     }
   };
 
-  const sizeStyles = getSizeStyles();
+  const sizeClasses = getSizeClasses();
 
-  const containerStyles: React.CSSProperties = {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '8px',
-    fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-    color: '#202124',
-    opacity: disabled ? 0.6 : 1,
-    pointerEvents: disabled ? 'none' : 'auto' as const,
-  };
+  const containerClasses = [
+    'flex',
+    'flex-col',
+    'gap-2',
+  ].join(' ');
 
-  const labelContainerStyles: React.CSSProperties = {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    fontSize: sizeStyles.fontSize,
-  };
+  const labelContainerClasses = [
+    'flex',
+    'justify-between',
+    'items-center',
+  ].join(' ');
 
-  const labelStyles: React.CSSProperties = {
-    fontWeight: '500',
-    color: '#5f6368',
-  };
+  const labelClasses = [
+    sizeClasses.fontSize,
+    'text-secondary-900',
+    'font-medium',
+  ].join(' ');
 
-  const valueStyles: React.CSSProperties = {
-    fontWeight: '600',
-    color: '#1a73e8',
-    minWidth: '48px',
-    textAlign: 'right' as const,
-  };
+  const valueClasses = [
+    sizeClasses.fontSize,
+    'text-secondary-700',
+    'font-semibold',
+    'bg-primary-50',
+    'px-2',
+    'py-0.5',
+    'rounded-full',
+  ].join(' ');
 
-  const sliderContainerStyles: React.CSSProperties = {
-    position: 'relative',
-    width: '100%',
-    height: sizeStyles.thumbSize,
-    display: 'flex',
-    alignItems: 'center',
-  };
+  const sliderContainerClasses = [
+    'relative',
+    'w-full',
+  ].join(' ');
 
-  const trackStyles: React.CSSProperties = {
-    position: 'absolute',
-    width: '100%',
-    height: sizeStyles.trackHeight,
-    backgroundColor: '#dadce0',
-    borderRadius: '2px',
-    top: '50%',
-    transform: 'translateY(-50%)',
-  };
+  const trackClasses = [
+    'w-full',
+    sizeClasses.track,
+    'bg-secondary-200',
+    'rounded-full',
+    'relative',
+    disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+  ].join(' ');
 
-  const progressStyles: React.CSSProperties = {
-    position: 'absolute',
-    height: sizeStyles.trackHeight,
-    backgroundColor: '#1a73e8',
-    borderRadius: '2px',
-    top: '50%',
-    transform: 'translateY(-50%)',
-    left: '0',
-    width: `${((value - min) / (max - min)) * 100}%`,
-    transition: 'width 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-  };
+  const progressClasses = [
+    'h-full',
+    'bg-primary-600',
+    'rounded-full',
+    'absolute',
+    'left-0',
+    'top-0',
+    'transition-all',
+    'duration-200',
+    'ease-out',
+  ].join(' ');
 
-  const inputStyles: React.CSSProperties = {
-    position: 'absolute',
-    width: '100%',
-    height: sizeStyles.thumbSize,
-    opacity: '0',
-    cursor: disabled ? 'not-allowed' : 'pointer',
-    zIndex: 2,
-  };
+  const thumbClasses = [
+    sizeClasses.thumb,
+    'bg-white',
+    'border-2',
+    'border-primary-600',
+    'rounded-full',
+    'absolute',
+    'top-1/2',
+    '-translate-y-1/2',
+    disabled ? 'cursor-not-allowed' : 'cursor-grab',
+    'shadow-md',
+    'transition-all',
+    'duration-200',
+    'ease-out',
+  ].join(' ');
 
-  const thumbStyles: React.CSSProperties = {
-    position: 'absolute',
-    width: sizeStyles.thumbSize,
-    height: sizeStyles.thumbSize,
-    backgroundColor: '#ffffff',
-    border: '2px solid #1a73e8',
-    borderRadius: '50%',
-    top: '50%',
-    transform: 'translate(-50%, -50%)',
-    left: `${((value - min) / (max - min)) * 100}%`,
-    boxShadow: '0 2px 4px rgba(0, 0, 0, 0.2)',
-    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-    pointerEvents: 'none' as const,
-  };
+  const progressPercentage = ((value - min) / (max - min)) * 100;
+  const thumbLeft = `${progressPercentage}%`;
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newValue = parseFloat(e.target.value);
-    if (!isNaN(newValue)) {
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (disabled) return;
+    
+    const slider = e.currentTarget.parentElement;
+    if (!slider) return;
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const rect = slider.getBoundingClientRect();
+      const percent = Math.max(0, Math.min(1, (moveEvent.clientX - rect.left) / rect.width));
+      const newValue = min + Math.round((percent * (max - min)) / step) * step;
       onChange(newValue);
-    }
+    };
+
+    const handleMouseUp = () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
   };
 
-  const handleThumbHover = (isHovering: boolean) => {
-    if (!disabled) {
-      const thumb = document.querySelector('[data-slider-thumb]') as HTMLElement;
-      if (thumb) {
-        thumb.style.transform = isHovering 
-          ? `translate(-50%, -50%) scale(1.1)` 
-          : 'translate(-50%, -50%) scale(1)';
-        thumb.style.boxShadow = isHovering 
-          ? '0 4px 8px rgba(0, 0, 0, 0.3)' 
-          : '0 2px 4px rgba(0, 0, 0, 0.2)';
-      }
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (disabled) return;
+
+    switch (e.key) {
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        e.preventDefault();
+        onChange(Math.max(min, value - step));
+        break;
+      case 'ArrowRight':
+      case 'ArrowUp':
+        e.preventDefault();
+        onChange(Math.min(max, value + step));
+        break;
+      case 'Home':
+        e.preventDefault();
+        onChange(min);
+        break;
+      case 'End':
+        e.preventDefault();
+        onChange(max);
+        break;
     }
   };
 
   return (
-    <div style={containerStyles}>
+    <div className={containerClasses}>
       {(label || showValue) && (
-        <div style={labelContainerStyles}>
-          {label && <span style={labelStyles}>{label}</span>}
-          {showValue && <span style={valueStyles}>{value}</span>}
+        <div className={labelContainerClasses}>
+          {label && <span className={labelClasses}>{label}</span>}
+          {showValue && <span className={valueClasses}>{value}</span>}
         </div>
       )}
-      <div style={sliderContainerStyles}>
-        <div style={trackStyles} />
-        <div style={progressStyles} />
-        <div 
-          style={thumbStyles}
-          data-slider-thumb
-          onMouseEnter={() => handleThumbHover(true)}
-          onMouseLeave={() => handleThumbHover(false)}
-        />
-        <input
-          type="range"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          disabled={disabled}
-          onChange={handleInputChange}
-          style={inputStyles}
-        />
+      <div className={sliderContainerClasses}>
+        <div
+          className={trackClasses}
+          onMouseDown={handleMouseDown}
+          onKeyDown={handleKeyDown}
+          tabIndex={disabled ? -1 : 0}
+          role="slider"
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={value}
+          aria-label={label}
+        >
+          <div 
+            className={progressClasses}
+            style={{ width: `${progressPercentage}%` }}
+          />
+          <div 
+            className={thumbClasses}
+            style={{ left: thumbLeft }}
+          />
+        </div>
       </div>
     </div>
   );
