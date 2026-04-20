@@ -2,6 +2,7 @@
 // LingoHands MVP - Handles 3D avatar rendering with performance optimizations
 
 import * as THREE from 'three';
+import { AvatarModel } from './AvatarModel';
 
 export interface AvatarRendererOptions {
   canvas?: HTMLCanvasElement | OffscreenCanvas;
@@ -18,6 +19,8 @@ export class AvatarRenderer {
   private canvas: HTMLCanvasElement | OffscreenCanvas | null = null;
   private isOffscreenCanvas = false;
   private animationId: number | null = null;
+  private avatarModel: AvatarModel | null = null;
+  private modelLoaded = false;
 
   constructor(options: AvatarRendererOptions = {}) {
     // Initialize scene
@@ -83,6 +86,9 @@ export class AvatarRenderer {
       const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
       directionalLight.position.set(1, 1, 0.5);
       this.scene.add(directionalLight);
+      
+      // Initialize avatar model
+      await this.initializeAvatarModel();
 
     } catch (error) {
       console.error('AvatarRenderer: Failed to initialize WebGL renderer:', error);
@@ -99,6 +105,11 @@ export class AvatarRenderer {
     }
 
     try {
+      // Update avatar model animations
+      if (this.avatarModel && this.modelLoaded) {
+        this.avatarModel.update(0.016); // Assuming 60 FPS
+      }
+      
       this.renderer.render(this.scene, this.camera);
       
       // For OffscreenCanvas, return ImageBitmap for transfer
@@ -163,10 +174,53 @@ export class AvatarRenderer {
   }
 
   /**
+   * Initialize avatar model
+   */
+  private async initializeAvatarModel(): Promise<void> {
+    try {
+      this.avatarModel = new AvatarModel();
+      
+      // Set up loading callbacks
+      this.avatarModel.onLoad(() => {
+        console.log('AvatarRenderer: Avatar model loaded successfully');
+        this.modelLoaded = true;
+      });
+      
+      this.avatarModel.onProgress((progress) => {
+        console.log(`AvatarRenderer: Model loading ${progress.percentage.toFixed(1)}%`);
+      });
+      
+      this.avatarModel.onError((error) => {
+        console.error('AvatarRenderer: Model loading failed:', error);
+      });
+      
+      // Load the model
+      const model = await this.avatarModel.loadModel();
+      this.scene.add(model);
+      
+    } catch (error) {
+      console.error('AvatarRenderer: Failed to initialize avatar model:', error);
+      // Continue without model - will show fallback
+    }
+  }
+
+  /**
+   * Get the avatar model instance
+   */
+  getAvatarModel(): AvatarModel | null {
+    return this.avatarModel;
+  }
+
+  /**
    * Dispose of resources
    */
   dispose(): void {
     this.stopAnimation();
+    
+    if (this.avatarModel) {
+      this.avatarModel.dispose();
+      this.avatarModel = null;
+    }
     
     if (this.renderer) {
       this.renderer.dispose();
@@ -174,6 +228,7 @@ export class AvatarRenderer {
     }
     
     this.canvas = null;
+    this.modelLoaded = false;
     console.log('AvatarRenderer: Disposed');
   }
 }

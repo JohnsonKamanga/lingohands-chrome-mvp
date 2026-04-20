@@ -1,0 +1,3 @@
+dependencies/*
+.vscode
+glfw3.dll
