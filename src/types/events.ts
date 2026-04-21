@@ -10,10 +10,12 @@ export interface MLConfig {
   confidenceThreshold: number;
   handDetectionConfidence: number;
   poseDetectionConfidence: number;
+  wasmBaseUrl?: string;
 }
 
 export type ContentToML =
   | { type: 'FRAME'; bitmap: ImageBitmap }
+  | { type: 'FEATURES'; features: Float32Array }
   | { type: 'PCM'; samples: Float32Array }
   | { type: 'ML_START'; config: MLConfig }
   | { type: 'ML_STOP' };
