@@ -1,189 +1,88 @@
-
-// Avatar Overlay Component
-// LingoHands MVP - React component for displaying avatar in web overlay
-
 import React, { useEffect, useRef, useState } from 'react';
-import * as THREE from 'three';
+import { AvatarRenderer } from '../../avatar/AvatarRenderer';
+import { useCaptionStore } from '../../store/captionStore';
 
-interface AvatarOverlayProps {
-  visible?: boolean;
-  width?: number;
-  height?: number;
-  className?: string;
-}
-
-export const AvatarOverlay: React.FC<AvatarOverlayProps> = ({
-  visible = true,
-  width = 300,
-  height = 400,
-  className = ''
-}) => {
+export const AvatarOverlay: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const avatarWorkerRef = useRef<Worker | null>(null);
+  const rendererRef = useRef<AvatarRenderer | null>(null);
+  const { tokens } = useCaptionStore();
+  const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    if (!visible) return;
-
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    // Initialize avatar worker
-    const initializeAvatar = async () => {
+    if (!canvasRef.current) return;
+    
+    const initRenderer = async () => {
+      const renderer = new AvatarRenderer({ width: 320, height: 240 });
+      rendererRef.current = renderer;
+      
       try {
-        setIsLoading(true);
-        setError(null);
-
-        // Create worker
-        const workerUrl = chrome?.runtime?.getURL?.('src/workers/avatar.worker.ts') || 
-                         '../workers/avatar.worker.ts';
+        console.log("[AvatarOverlay] Initializing renderer...");
+        await renderer.init(canvasRef.current!);
+        console.log("[AvatarOverlay] Renderer initialized, model loading triggered.");
         
-        const worker = new Worker(workerUrl, { type: 'module' });
-        avatarWorkerRef.current = worker;
-
-        // Set up message handler
-        worker.onmessage = (event: MessageEvent) => {
-          const { type, imageData, error: workerError } = event.data;
-          
-          switch (type) {
-            case 'renderResult':
-              if (workerError) {
-                console.error('Avatar worker error:', workerError);
-                setError(workerError);
-                setIsLoading(false);
-              } else if (imageData && canvas) {
-                // Display the rendered frame
-                const ctx = canvas.getContext('2d');
-                if (ctx) {
-                  ctx.clearRect(0, 0, canvas.width, canvas.height);
-                  ctx.drawImage(imageData, 0, 0, canvas.width, canvas.height);
-                  setIsLoading(false);
-                }
-              }
-              break;
-            default:
-              console.log('Avatar worker message:', type);
-          }
-        };
-
-        // Initialize worker
-        worker.postMessage({
-          type: 'init',
-          data: { width: 256, height: 256 }
+        // Ensure model triggers its idle state
+        renderer.getAvatarModel()?.triggerSign('idle');
+        
+        renderer.startAnimation(() => {
+          renderer.render();
         });
-
-        console.log('Avatar overlay: Worker initialized');
+        
+        setIsLoaded(true);
       } catch (err) {
-        console.error('Avatar overlay: Failed to initialize:', err);
-        setError(err instanceof Error ? err.message : 'Failed to initialize avatar');
-        setIsLoading(false);
+        console.error("AvatarOverlay initialization failed", err);
       }
     };
-
-    initializeAvatar();
-
-    // Cleanup
+    
+    initRenderer();
+    
     return () => {
-      if (avatarWorkerRef.current) {
-        avatarWorkerRef.current.postMessage({ type: 'dispose' });
-        avatarWorkerRef.current.terminate();
-        avatarWorkerRef.current = null;
+      if (rendererRef.current) {
+        rendererRef.current.dispose();
       }
     };
-  }, [visible]);
+  }, []);
 
-  // Handle landmark updates (this would come from parent component or context)
-  const updateLandmarks = (landmarks: any) => {
-    if (avatarWorkerRef.current) {
-      avatarWorkerRef.current.postMessage({
-        type: 'updateLandmarks',
-        data: landmarks
-      });
+  // Listen to new sign tokens coming from Python WebSocket (via Zustand store)
+  useEffect(() => {
+    if (!isLoaded || tokens.length === 0) return;
+    
+    const latestToken = tokens[tokens.length - 1];
+    if (latestToken && latestToken.gloss) {
+      console.log(`[AvatarOverlay] Triggering sign: ${latestToken.gloss}`);
+      
+      const model = rendererRef.current?.getAvatarModel();
+      if (model) {
+        model.triggerSign(latestToken.gloss);
+        
+        // Wait 1.5s, then return to idle
+        setTimeout(() => {
+          model.triggerSign('idle');
+        }, 1500);
+      }
     }
-  };
-
-  if (!visible) {
-    return null;
-  }
+  }, [tokens, isLoaded]);
 
   return (
-    <div 
-      className={`avatar-overlay ${className}`}
-      style={{
-        position: 'fixed',
-        top: '10px',
-        right: '10px',
-        width: `${width}px`,
-        height: `${height}px`,
-        background: 'rgba(0, 0, 0, 0.8)',
-        border: '2px solid rgba(255, 255, 255, 0.3)',
-        borderRadius: '10px',
-        zIndex: 2147483646,
-        pointerEvents: 'none',
-        overflow: 'hidden'
-      }}
-    >
-      <div
-        style={{
-          position: 'absolute',
-          top: '20px',
-          right: '20px',
-          width: `${width - 40}px`,
-          height: `${height - 40}px`,
-          background: 'rgba(0, 0, 0, 0.9)',
-          borderRadius: '8px',
-          overflow: 'hidden'
-        }}
-      >
-        {isLoading && (
-          <div
-            style={{
-              position: 'absolute',
-              top: '50%',
-              left: '50%',
-              transform: 'translate(-50%, -50%)',
-              color: 'white',
-              fontFamily: 'Arial, sans-serif',
-              fontSize: '14px',
-              textAlign: 'center'
-            }}
-          >
-            Avatar Loading...
-          </div>
-        )}
-        
-        {error && (
-          <div
-            style={{
-              position: 'absolute',
-              top: '50%',
-              left: '50%',
-              transform: 'translate(-50%, -50%)',
-              color: '#ff6b6b',
-              fontFamily: 'Arial, sans-serif',
-              fontSize: '12px',
-              textAlign: 'center',
-              padding: '10px'
-            }}
-          >
-            Avatar Error: {error}
-          </div>
-        )}
-        
-        <canvas
-          ref={canvasRef}
-          width={256}
-          height={256}
-          style={{
-            width: '100%',
-            height: '100%',
-            borderRadius: '8px',
-            background: 'rgba(255, 0, 0, 0.1)',
-            display: isLoading || error ? 'none' : 'block'
-          }}
-        />
-      </div>
+    <div className="avatar-overlay-container" style={{
+      position: 'absolute',
+      bottom: '20px',
+      right: '20px',
+      width: '320px',
+      height: '240px',
+      pointerEvents: 'none',
+      backgroundColor: '#1e293b', // Slate-800 for better visibility
+      borderRadius: '12px',
+      border: '2px solid #334155', // Slate-700
+      overflow: 'hidden',
+      boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.4)'
+    }}>
+      <canvas ref={canvasRef} style={{ width: '100%', height: '100%' }} />
+      {!isLoaded && (
+        <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', color: 'white' }}>
+          Loading Avatar...
+        </div>
+      )}
     </div>
   );
 };
+

@@ -173,7 +173,13 @@ export class ModelStore {
 
   private constructor() {
     this.cache = new IndexedDBCache();
-    this.manifestUrl = chrome.runtime.getURL('models/manifest.json');
+    try {
+      this.manifestUrl = (typeof chrome !== 'undefined' && chrome.runtime) 
+        ? chrome.runtime.getURL('models/manifest.json') 
+        : 'models/manifest.json';
+    } catch (e) {
+      this.manifestUrl = 'models/manifest.json';
+    }
   }
 
   static getInstance(): ModelStore {

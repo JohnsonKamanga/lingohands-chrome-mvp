@@ -5,6 +5,7 @@ import * as React from 'react';
 import { useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CaptionOverlay } from './CaptionOverlay';
+import { AvatarOverlay } from './AvatarOverlay';
 import { useCaptionStore } from '../../store/captionStore';
 
 interface CaptionMountProps {
@@ -12,62 +13,17 @@ interface CaptionMountProps {
 }
 
 export const CaptionMount: React.FC<CaptionMountProps> = ({ targetElement }) => {
-  const shadowHostRef = useRef<HTMLDivElement>(null);
-  const reactRootRef = useRef<any>(null);
-  const { tokens, settings } = useCaptionStore();
-
-  useEffect(() => {
-    if (!shadowHostRef.current) return;
-
-    // Create shadow DOM
-    const shadowRoot = shadowHostRef.current.attachShadow({ mode: 'open' });
-
-    // Inject styles into shadow DOM
-    const style = document.createElement('style');
-    style.textContent = `
-      :host {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        pointer-events: none;
-        z-index: 1000;
-      }
-      
-      .caption-overlay-container {
-        position: absolute;
-        width: 100%;
-        height: 100%;
-        pointer-events: none;
-      }
-    `;
-    shadowRoot.appendChild(style);
-
-    // Create container for React app
-    const container = document.createElement('div');
-    container.className = 'caption-overlay-container';
-    shadowRoot.appendChild(container);
-
-    // Create React root in shadow DOM
-    reactRootRef.current = createRoot(container);
-
-    return () => {
-      // Cleanup
-      if (reactRootRef.current) {
-        reactRootRef.current.unmount();
-        reactRootRef.current = null;
-      }
-    };
-  }, []);
-
-  // This component is just a host - the actual rendering happens in shadow DOM
-  return <div ref={shadowHostRef} style={{ display: 'none' }} />;
+  return (
+    <>
+      <CaptionOverlay />
+      <AvatarOverlay />
+    </>
+  );
 };
 
 // Hook to mount caption overlay into a target element
 export const useCaptionOverlay = (targetElement?: HTMLElement) => {
-  const mountRef = useRef<HTMLDivElement>(null);
+  const mountRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<any>(null);
 
   useEffect(() => {
@@ -89,9 +45,14 @@ export const useCaptionOverlay = (targetElement?: HTMLElement) => {
     // Create React root
     rootRef.current = createRoot(mountElement);
 
-    // Render CaptionOverlay with Zustand provider
+    // Render CaptionOverlay and AvatarOverlay with Zustand provider
     // Note: In a real implementation, you'd wrap with Zustand provider
-    rootRef.current.render(<CaptionOverlay />);
+    rootRef.current.render(
+      <>
+        <CaptionOverlay />
+        <AvatarOverlay />
+      </>
+    );
 
     return () => {
       // Cleanup

@@ -46,8 +46,12 @@ export default defineConfig({
         popup: 'src/ui/popup/index.html',
         options: 'src/ui/options/index.html',
         installer: 'src/ui/installer/index.html',
+        offscreen: 'src/ui/offscreen/keep-alive.html',
+        avatar_test: 'avatar-test.html',
       },
+      output: {}
     },
+    chunkSizeWarningLimit: 1000,
   },
   assetsInclude: ['**/*.onnx', '**/*.task'],
 });

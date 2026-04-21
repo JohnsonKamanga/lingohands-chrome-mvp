@@ -5,11 +5,25 @@ import { HolisticLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { LandmarkFrame, Vec3, HandLandmarks, PoseLandmarks } from '../types/landmarks';
 import { modelStore } from './ModelStore';
 
+// Create a Trusted Types policy for MediaPipe WASM scripts
+// This is required in environments where Trusted Types are enforced (like some areas of Google Meet)
+let ttPolicy: any = null;
+if (typeof window !== 'undefined' && (window as any).trustedTypes) {
+  ttPolicy = (window as any).trustedTypes.createPolicy('mediapipe-policy', {
+    createScriptURL: (url: string) => url,
+  });
+} else if (typeof self !== 'undefined' && (self as any).trustedTypes) {
+  // Use 'self' for workers
+  ttPolicy = (self as any).trustedTypes.createPolicy('mediapipe-policy', {
+    createScriptURL: (url: string) => url,
+  });
+}
+
 interface MediaPipeLandmarkResult {
-  faceLandmarks?: Array<Array<{ x: number; y: number; z: number }>>;
-  poseLandmarks?: Array<Array<{ x: number; y: number; z: number }>>;
-  leftHandLandmarks?: Array<Array<{ x: number; y: number; z: number }>>;
-  rightHandLandmarks?: Array<Array<{ x: number; y: number; z: number }>>;
+  faceLandmarks?: Array<Array<{ x: number; y: number; z: number; visibility?: number }>>;
+  poseLandmarks?: Array<Array<{ x: number; y: number; z: number; visibility?: number }>>;
+  leftHandLandmarks?: Array<Array<{ x: number; y: number; z: number; visibility?: number }>>;
+  rightHandLandmarks?: Array<Array<{ x: number; y: number; z: number; visibility?: number }>>;
 }
 
 export class LandmarkPipeline {
@@ -24,23 +38,16 @@ export class LandmarkPipeline {
     try {
       console.log('Initializing MediaPipe Holistic landmark pipeline...');
 
-      // Load MediaPipe WASM from CDN
+      // Load MediaPipe WASM from local extension assets
+      // Pointing to /wasm which is in the public directory
       const vision = await FilesetResolver.forVisionTasks(
-        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm'
+        '/wasm'
       );
 
-      // Load the holistic model from our ModelStore
-      const modelData = await modelStore.get('mediapipe_holistic');
-      
-      // Create a blob URL for the model
-      const blob = new Blob([modelData], { type: 'application/octet-stream' });
-      const modelUrl = URL.createObjectURL(blob);
-
-      try {
-        // Initialize HolisticLandmarker with our custom model
-        this.landmarker = await HolisticLandmarker.createFromOptions(vision, {
+      // Initialize HolisticLandmarker with standard Google CDN model
+      this.landmarker = await HolisticLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: modelUrl,
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/holistic_landmarker/holistic_landmarker/float16/latest/holistic_landmarker.task',
             delegate: 'GPU' // Use GPU acceleration if available
           },
           runningMode: 'VIDEO',
@@ -50,13 +57,9 @@ export class LandmarkPipeline {
           outputFaceBlendshapes: false,
           outputPoseSegmentationMasks: false,
         });
-
         this.isInitialized = true;
         console.log('MediaPipe Holistic landmark pipeline initialized successfully');
-      } finally {
-        // Clean up the blob URL
-        URL.revokeObjectURL(modelUrl);
-      }
+
     } catch (error) {
       console.error('Failed to initialize MediaPipe Holistic:', error);
       throw new Error(`Landmark pipeline initialization failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -129,7 +132,8 @@ export class LandmarkPipeline {
     return landmarks.slice(0, 21).map(landmark => ({
       x: landmark.x,
       y: landmark.y,
-      z: landmark.z
+      z: landmark.z,
+      visibility: landmark.visibility ?? 1.0
     }));
   }
 
@@ -146,7 +150,8 @@ export class LandmarkPipeline {
     return landmarks.slice(0, 33).map(landmark => ({
       x: landmark.x,
       y: landmark.y,
-      z: landmark.z
+      z: landmark.z,
+      visibility: landmark.visibility ?? 1.0
     }));
   }
 

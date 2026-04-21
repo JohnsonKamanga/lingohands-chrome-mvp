@@ -1,26 +1,41 @@
-// ML Worker (Shared Worker)
-// LingoHands MVP - SharedWorker entry point with message routing for ML pipelines
+// ML Worker (Standard Worker)
+// LingoHands MVP - Standard Worker entry point with message routing for ML pipelines
 
 import { LandmarkPipeline } from '../ml/LandmarkPipeline';
+import { SignClassifierClient } from '../ml/SignClassifierClient';
 import { ContentToML, MLToContent, MLConfig } from '../types/events';
 import { LandmarkFrame } from '../types/landmarks';
 
 interface MLWorkerState {
   isRunning: boolean;
   landmarkPipeline: LandmarkPipeline | null;
+  classifierClient: SignClassifierClient | null;
+  avatarPort: MessagePort | null;
+  contentPorts: Set<MessagePort>;
 }
 
 const state: MLWorkerState = {
   isRunning: false,
   landmarkPipeline: null,
+  classifierClient: null,
+  avatarPort: null,
+  contentPorts: new Set(), // Kept for type compatibility but not used in standard worker
 };
 
-// Send message back to content script
-function sendToContent(message: MLToContent): void {
-  try {
-    self.postMessage(message);
-  } catch (error) {
-    console.error('Failed to send message to content script:', error);
+// Broadcast message to content script (Standard Worker uses self.postMessage)
+function broadcastToContent(message: MLToContent): void {
+  self.postMessage(message);
+}
+
+// Send message to avatar worker
+function sendToAvatar(message: any): void {
+  if (state.avatarPort) {
+    try {
+      state.avatarPort.postMessage(message);
+    } catch (error) {
+      console.error('Failed to send message to avatar port:', error);
+      state.avatarPort = null;
+    }
   }
 }
 
@@ -32,6 +47,22 @@ async function handleMLStart(message: { type: 'ML_START'; config: MLConfig }): P
     // Initialize landmark pipeline
     state.landmarkPipeline = new LandmarkPipeline();
     await state.landmarkPipeline.init();
+    
+    // Initialize Python Bridge
+    state.classifierClient = new SignClassifierClient(
+      'ws://127.0.0.1:65432',
+      (result) => {
+        // Handle visual sign prediction (captured hand signs -> captions)
+        if (result.confidence > 0.7) {
+          broadcastToContent({ type: 'SIGN_TOKEN', sign: result.sign });
+        }
+      },
+      (word) => {
+        // Handle voice trigger (audio heard by Python -> avatar animation)
+        broadcastToContent({ type: 'WORD_TOKEN', word: word });
+        sendToAvatar({ type: 'triggerSign', data: { sign: word } });
+      }
+    );
     
     state.isRunning = true;
     
@@ -50,6 +81,11 @@ function handleMLStop(): void {
   
   state.isRunning = false;
   state.landmarkPipeline = null;
+  
+  if (state.classifierClient) {
+    state.classifierClient.dispose();
+    state.classifierClient = null;
+  }
   
   // Clear avatar port reference
   state.avatarPort = null;
@@ -77,14 +113,22 @@ async function handleFrame(message: { type: 'FRAME'; bitmap: ImageBitmap }): Pro
     }
     
     // Send landmark frame to content script
-    sendToContent({ type: 'LANDMARK', frame: landmarkFrame });
+    broadcastToContent({ type: 'LANDMARK', frame: landmarkFrame });
+    
+    // Forward to avatar worker if connected
+    sendToAvatar({ type: 'LANDMARK', frame: landmarkFrame });
+
+    // Send to Python Bridge for sign classification
+    if (state.classifierClient) {
+      state.classifierClient.predict(landmarkFrame);
+    }
     
     // Clean up bitmap
     message.bitmap.close();
   } catch (error) {
     console.error('Failed to process frame:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    sendToContent({ type: 'ML_ERROR', message: errorMessage });
+    broadcastToContent({ type: 'ML_ERROR', message: errorMessage });
   }
 }
 
@@ -136,9 +180,9 @@ self.onmessage = (event: MessageEvent) => {
 };
 
 // Handle worker termination
-self.onclose = () => {
+self.addEventListener('close', () => {
   console.log('ML worker closing');
   handleMLStop();
-};
+});
 
 console.log('LingoHands ML worker loaded and ready');

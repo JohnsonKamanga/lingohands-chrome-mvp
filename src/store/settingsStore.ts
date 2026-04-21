@@ -2,7 +2,6 @@
 // LingoHands MVP - Manages user settings with chrome.storage.sync
 
 import { create } from 'zustand';
-import '../types/chrome';
 
 export interface Settings {
   // Recognition settings

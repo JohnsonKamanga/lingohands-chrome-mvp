@@ -137,7 +137,7 @@ export class FrameCapturer {
   /**
    * Main capture loop using requestAnimationFrame
    */
-  private captureLoop = (): void => {
+  private captureLoop = async (): Promise<void> => {
     if (!this.isCapturing) {
       return;
     }
@@ -147,26 +147,47 @@ export class FrameCapturer {
 
     // Check if it's time to capture the next frame
     if (deltaTime >= this.frameInterval) {
-      this.captureFrame(currentTime);
+      await this.captureFrame(currentTime);
       this.lastFrameTime = currentTime - (deltaTime % this.frameInterval);
     }
 
     // Schedule next frame
-    this.animationFrameId = requestAnimationFrame(this.captureLoop);
+    this.animationFrameId = requestAnimationFrame(() => this.captureLoop());
   };
 
   /**
-   * Capture a single frame
+   * Capture a single frame using the most reliable method (Canvas)
    */
   private async captureFrame(timestamp: number): Promise<void> {
-    if (!this.imageCapture || !this.isCapturing) {
+    if (!this.videoElement || !this.isCapturing) {
+      return;
+    }
+
+    // Validate video element state and dimensions
+    if (this.videoElement.readyState < 2 || this.videoElement.videoWidth === 0) {
+      // Still waiting for video data, skip frame
       return;
     }
 
     try {
-      // Capture frame as ImageBitmap
-      const bitmap = await (this.imageCapture as any).grabFrame();
+      // Use Canvas-based capture as it is the most robust across different browser environments
+      // We create a single canvas and reuse it if possible, but for MVP a new one is fine
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
       
+      if (!ctx) {
+        throw new Error('Could not get canvas context');
+      }
+
+      canvas.width = this.videoElement.videoWidth;
+      canvas.height = this.videoElement.videoHeight;
+
+      // Draw video frame to canvas
+      ctx.drawImage(this.videoElement, 0, 0, canvas.width, canvas.height);
+
+      // Create ImageBitmap from canvas
+      const bitmap = await createImageBitmap(canvas);
+
       // Transfer to ML Worker (zero-copy)
       if (this.mlWorkerPort) {
         this.mlWorkerPort.postMessage({
@@ -181,68 +202,21 @@ export class FrameCapturer {
         this.onFrameCallback(bitmap, timestamp);
       }
 
-    } catch (error) {
-      console.error('FrameCapturer: Failed to capture frame:', error);
-      
-      if (this.onErrorCallback) {
-        this.onErrorCallback(error as Error);
-      }
-    }
-  }
-
-  /**
-   * Fallback method using canvas for video elements without accessible stream
-   */
-  // @ts-ignore: Fallback method intentionally available but not directly used
-  private async captureFrameWithCanvas(_timestamp: number): Promise<void> {
-    if (!this.videoElement || !this.isCapturing) {
-      return;
-    }
-
-    try {
-      // Create canvas for frame extraction
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      
-      if (!ctx) {
-        throw new Error('Could not get canvas context');
-      }
-
-      // Set canvas dimensions to match video
-      canvas.width = this.videoElement.videoWidth || 640;
-      canvas.height = this.videoElement.videoHeight || 480;
-
-      // Draw current video frame to canvas
-      ctx.drawImage(this.videoElement, 0, 0, canvas.width, canvas.height);
-
-      // Create ImageBitmap from canvas
-      const bitmap = await createImageBitmap(canvas);
-
-      // Transfer to ML Worker (zero-copy)
-      if (this.mlWorkerPort) {
-        this.mlWorkerPort.postMessage({
-          type: 'FRAME',
-          bitmap: bitmap,
-          timestamp: _timestamp
-        }, [bitmap]); // Transfer ownership for zero-copy
-      }
-
-      // Call callback if provided
-      if (this.onFrameCallback) {
-        this.onFrameCallback(bitmap, _timestamp);
-      }
-
-      // Clean up canvas
+      // Clean up
       canvas.remove();
 
     } catch (error) {
-      console.error('FrameCapturer: Failed to capture frame with canvas:', error);
+      // Ensure we don't log 'undefined' if error is not an object
+      const errorMsg = error instanceof Error ? error.message : String(error || 'Unknown capture error');
+      console.error(`FrameCapturer: Failed to capture frame: ${errorMsg}`);
       
       if (this.onErrorCallback) {
-        this.onErrorCallback(error as Error);
+        this.onErrorCallback(new Error(errorMsg));
       }
     }
   }
+
+
 
   /**
    * Get current capture status

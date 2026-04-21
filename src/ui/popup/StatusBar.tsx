@@ -6,8 +6,8 @@ import { usePipelineStore } from '../../store/pipelineStore';
 import { useWorkerMessage } from '../../ui/shared/hooks/useWorkerMessage';
 
 export const StatusBar: React.FC = () => {
-  const { status, errorMessage, modelDownloadProgress } = usePipelineStore();
-  const { getStatus } = useWorkerMessage();
+  const { status, errorMessage, modelDownloadProgress, setStatus } = usePipelineStore();
+  const { getStatus, startML, stopML } = useWorkerMessage();
 
   const containerStyles: React.CSSProperties = {
     display: 'flex',
@@ -122,6 +122,26 @@ export const StatusBar: React.FC = () => {
         <span style={statusTextStyles}>
           {getStatusText()}
         </span>
+
+        {/* Start/Stop Button */}
+        <button
+          onClick={status === 'running' ? stopML : startML}
+          style={{
+            padding: '4px 12px',
+            borderRadius: '16px',
+            border: 'none',
+            backgroundColor: status === 'running' ? '#ea4335' : '#1a73e8',
+            color: 'white',
+            fontSize: '12px',
+            fontWeight: '600',
+            cursor: 'pointer',
+            transition: 'opacity 0.2s',
+          }}
+          onMouseOver={(e) => (e.currentTarget.style.opacity = '0.9')}
+          onMouseOut={(e) => (e.currentTarget.style.opacity = '1')}
+        >
+          {status === 'running' ? 'Stop' : 'Start'}
+        </button>
       </div>
 
       {/* Loading Progress */}

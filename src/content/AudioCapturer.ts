@@ -20,324 +20,128 @@ export class AudioCapturer {
   private bufferSize: number;
   private onAudioChunkCallback: ((samples: Float32Array, timestamp: number) => void) | null = null;
   private onErrorCallback: ((error: Error) => void) | null = null;
-  
-  // Stub ML Worker port (will be replaced with actual worker)
   private mlWorkerPort: MessagePort | null = null;
 
   constructor(options: AudioCapturerOptions = {}) {
-    this.sampleRate = options.sampleRate || 16000; // 16kHz for STT
-    this.channelCount = options.channelCount || 1; // Mono
-    this.bufferSize = options.bufferSize || 4096; // Audio worklet buffer size
+    this.sampleRate = options.sampleRate || 16000;
+    this.channelCount = options.channelCount || 1;
+    this.bufferSize = options.bufferSize || 4096;
     this.onAudioChunkCallback = options.onAudioChunk || null;
     this.onErrorCallback = options.onError || null;
   }
 
-  /**
-   * Set the ML Worker port for audio transfer
-   */
   public setMLWorkerPort(port: MessagePort): void {
     this.mlWorkerPort = port;
   }
 
-  /**
-   * Start capturing audio from the user's microphone
-   */
   public async start(): Promise<void> {
-    if (this.isCapturing) {
-      console.warn('AudioCapturer: Already capturing');
-      return;
-    }
-
+    if (this.isCapturing) return;
     try {
-      // Initialize AudioContext
       await this.initializeAudioContext();
-      
-      // Get microphone access
       await this.initializeMediaStream();
-      
-      // Set up audio processing chain
       await this.setupAudioProcessing();
-      
       this.isCapturing = true;
-      console.log(`AudioCapturer: Started capturing at ${this.sampleRate}Hz, ${this.channelCount} channels`);
-      
+      console.log('AudioCapturer: Started');
     } catch (error) {
-      console.error('AudioCapturer: Failed to start capture:', error);
+      console.error('AudioCapturer: Failed to start:', error);
       this.cleanup();
       throw error;
     }
   }
 
-  /**
-   * Stop capturing audio and clean up resources
-   */
   public stop(): void {
-    if (!this.isCapturing) {
-      return;
-    }
-
+    if (!this.isCapturing) return;
     this.isCapturing = false;
     this.cleanup();
-    
-    console.log('AudioCapturer: Stopped capture');
   }
 
-  /**
-   * Initialize AudioContext
-   */
   private async initializeAudioContext(): Promise<void> {
-    try {
-      // Create AudioContext with desired sample rate
-      this.audioContext = new AudioContext({
-        sampleRate: this.sampleRate,
-        latencyHint: 'interactive'
-      });
-
-      // Resume context if suspended (required by some browsers)
-      if (this.audioContext.state === 'suspended') {
-        await this.audioContext.resume();
-      }
-
-      console.log('AudioCapturer: AudioContext initialized');
-    } catch (error) {
-      throw new Error(`Failed to initialize AudioContext: ${error}`);
-    }
+    this.audioContext = new AudioContext({ sampleRate: this.sampleRate });
+    if (this.audioContext.state === 'suspended') await this.audioContext.resume();
   }
 
-  /**
-   * Initialize media stream from microphone
-   */
   private async initializeMediaStream(): Promise<void> {
-    try {
-      // Get microphone access with constraints
-      this.mediaStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          sampleRate: this.sampleRate,
-          channelCount: this.channelCount,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        },
-        video: false
-      });
-
-      console.log('AudioCapturer: MediaStream initialized');
-    } catch (error) {
-      throw new Error(`Failed to get microphone access: ${error}`);
-    }
-  }
-
-  /**
-   * Set up audio processing chain with AudioWorklet
-   */
-  private async setupAudioProcessing(): Promise<void> {
-    if (!this.audioContext || !this.mediaStream) {
-      throw new Error('AudioContext or MediaStream not initialized');
-    }
-
-    try {
-      // Load the audio worklet processor
-      await this.audioContext.audioWorklet.addModule(
-        chrome.runtime.getURL('src/content/audio-worklet-processor.js')
-      );
-
-      // Create media stream source
-      this.sourceNode = this.audioContext.createMediaStreamSource(this.mediaStream);
-
-      // Create audio worklet node
-      this.workletNode = new AudioWorkletNode(this.audioContext, 'audio-worklet-processor', {
-        processorOptions: {
-          bufferSize: this.bufferSize,
-          sampleRate: this.sampleRate,
-          channelCount: this.channelCount
-        }
-      });
-
-      // Set up message handling from worklet
-      this.workletNode.port.onmessage = (event) => {
-        this.handleWorkletMessage(event);
-      };
-
-      // Connect the audio processing chain
-      this.sourceNode.connect(this.workletNode);
-      this.workletNode.connect(this.audioContext.destination);
-
-      console.log('AudioCapturer: Audio processing chain set up');
-    } catch (error) {
-      throw new Error(`Failed to set up audio processing: ${error}`);
-    }
-  }
-
-  /**
-   * Handle messages from the audio worklet processor
-   */
-  private handleWorkletMessage(event: MessageEvent): void {
-    if (!this.isCapturing) {
-      return;
-    }
-
-    const { type, samples, timestamp } = event.data;
-
-    if (type === 'AUDIO_CHUNK' && samples instanceof Float32Array) {
-      // Validate that we have non-empty audio data
-      if (samples.length === 0) {
-        console.warn('AudioCapturer: Received empty audio chunk');
-        return;
+    this.mediaStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        sampleRate: this.sampleRate,
+        channelCount: this.channelCount,
+        echoCancellation: true,
+        noiseSuppression: true
       }
+    });
+  }
 
-      // Transfer to ML Worker (zero-copy)
+  private async setupAudioProcessing(): Promise<void> {
+    if (!this.audioContext || !this.mediaStream) throw new Error('Not initialized');
+
+    const workletCode = `
+      class LHAudioProcessor extends AudioWorkletProcessor {
+        constructor() {
+          super();
+          this.bufferSize = 4096;
+          this.outputBuffer = new Float32Array(this.bufferSize);
+          this.bufferIndex = 0;
+          this.port.onmessage = (e) => {
+            if (e.data.type === 'RESET') this.bufferIndex = 0;
+          };
+        }
+        process(inputs) {
+          const input = inputs[0];
+          if (!input || !input[0]) return true;
+          const channel = input[0];
+          for (let i = 0; i < channel.length; i++) {
+            this.outputBuffer[this.bufferIndex++] = channel[i];
+            if (this.bufferIndex >= this.bufferSize) {
+              this.port.postMessage({
+                type: 'AUDIO_CHUNK',
+                samples: new Float32Array(this.outputBuffer),
+                timestamp: currentTime * 1000
+              });
+              this.bufferIndex = 0;
+            }
+          }
+          return true;
+        }
+      }
+      registerProcessor('lh-audio-processor', LHAudioProcessor);
+    `;
+
+    const blob = new Blob([workletCode], { type: 'application/javascript' });
+    const url = URL.createObjectURL(blob);
+    await this.audioContext.audioWorklet.addModule(url);
+    URL.revokeObjectURL(url);
+
+    this.sourceNode = this.audioContext.createMediaStreamSource(this.mediaStream);
+    this.workletNode = new AudioWorkletNode(this.audioContext, 'lh-audio-processor');
+    this.workletNode.port.onmessage = (event) => this.handleWorkletMessage(event);
+    this.sourceNode.connect(this.workletNode);
+    this.workletNode.connect(this.audioContext.destination);
+  }
+
+  private handleWorkletMessage(event: MessageEvent): void {
+    if (!this.isCapturing) return;
+    const { type, samples, timestamp } = event.data;
+    if (type === 'AUDIO_CHUNK' && samples instanceof Float32Array) {
       if (this.mlWorkerPort) {
         this.mlWorkerPort.postMessage({
           type: 'PCM',
           samples: samples,
           timestamp: timestamp || performance.now()
-        }, [samples.buffer]); // Transfer ownership for zero-copy
+        }, [samples.buffer]);
       }
-
-      // Call callback if provided
-      if (this.onAudioChunkCallback) {
-        this.onAudioChunkCallback(samples, timestamp || performance.now());
-      }
-    } else if (type === 'ERROR') {
-      console.error('AudioCapturer: Worklet error:', samples);
-      if (this.onErrorCallback) {
-        this.onErrorCallback(new Error(samples));
-      }
+      if (this.onAudioChunkCallback) this.onAudioChunkCallback(samples, timestamp || performance.now());
     }
   }
 
-  /**
-   * Clean up all audio resources
-   */
   private cleanup(): void {
-    // Disconnect audio nodes
-    if (this.sourceNode) {
-      this.sourceNode.disconnect();
-      this.sourceNode = null;
-    }
-
-    if (this.workletNode) {
-      this.workletNode.disconnect();
-      this.workletNode.port.onmessage = null;
-      this.workletNode = null;
-    }
-
-    // Stop media stream tracks
-    if (this.mediaStream) {
-      this.mediaStream.getTracks().forEach(track => {
-        track.stop();
-      });
-      this.mediaStream = null;
-    }
-
-    // Close AudioContext
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      this.audioContext.close();
-      this.audioContext = null;
-    }
+    if (this.sourceNode) { this.sourceNode.disconnect(); this.sourceNode = null; }
+    if (this.workletNode) { this.workletNode.disconnect(); this.workletNode = null; }
+    if (this.mediaStream) { this.mediaStream.getTracks().forEach(t => t.stop()); this.mediaStream = null; }
+    if (this.audioContext && this.audioContext.state !== 'closed') { this.audioContext.close(); this.audioContext = null; }
   }
 
-  /**
-   * Get current capture status
-   */
-  public getCaptureStatus(): {
-    isCapturing: boolean;
-    sampleRate: number;
-    channelCount: number;
-    hasAudioContext: boolean;
-    hasMediaStream: boolean;
-    contextState?: string;
-  } {
-    return {
-      isCapturing: this.isCapturing,
-      sampleRate: this.sampleRate,
-      channelCount: this.channelCount,
-      hasAudioContext: !!this.audioContext,
-      hasMediaStream: !!this.mediaStream,
-      contextState: this.audioContext?.state
-    };
-  }
-
-  /**
-   * Update audio settings (requires restart to take effect)
-   */
-  public updateSettings(settings: {
-    sampleRate?: number;
-    channelCount?: number;
-    bufferSize?: number;
-  }): void {
-    const wasCapturing = this.isCapturing;
-    
-    if (wasCapturing) {
-      this.stop();
-    }
-
-    if (settings.sampleRate) {
-      this.sampleRate = Math.max(8000, Math.min(48000, settings.sampleRate));
-    }
-    if (settings.channelCount) {
-      this.channelCount = Math.max(1, Math.min(2, settings.channelCount));
-    }
-    if (settings.bufferSize) {
-      this.bufferSize = Math.max(256, Math.min(8192, settings.bufferSize));
-    }
-
-    console.log('AudioCapturer: Settings updated - restart required');
-
-    if (wasCapturing) {
-      // Note: Restart would need to be handled by caller
-      console.log('AudioCapturer: Restart capture manually to apply new settings');
-    }
-  }
-
-  /**
-   * Check if microphone access is available
-   */
-  public static async checkMicrophonePermission(): Promise<boolean> {
-    try {
-      const permission = await navigator.permissions.query({ name: 'microphone' as PermissionName });
-      return permission.state === 'granted';
-    } catch (error) {
-      // Fallback for browsers that don't support permissions API
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        stream.getTracks().forEach(track => track.stop());
-        return true;
-      } catch (fallbackError) {
-        return false;
-      }
-    }
-  }
-
-  /**
-   * Set options for the capturer
-   */
-  public setOptions(options: AudioCapturerOptions): void {
-    if (options.sampleRate !== undefined) {
-      this.sampleRate = options.sampleRate;
-    }
-    if (options.channelCount !== undefined) {
-      this.channelCount = options.channelCount;
-    }
-    if (options.bufferSize !== undefined) {
-      this.bufferSize = options.bufferSize;
-    }
-    if (options.onAudioChunk !== undefined) {
-      this.onAudioChunkCallback = options.onAudioChunk;
-    }
-    if (options.onError !== undefined) {
-      this.onErrorCallback = options.onError;
-    }
-  }
-
-  /**
-   * Clean up all resources and dispose
-   */
   public dispose(): void {
     this.stop();
     this.mlWorkerPort = null;
-    this.onAudioChunkCallback = null;
-    this.onErrorCallback = null;
-    console.log('AudioCapturer: Disposed');
   }
 }

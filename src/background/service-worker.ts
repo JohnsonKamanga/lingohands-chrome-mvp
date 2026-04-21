@@ -3,7 +3,7 @@
 
 // Types for service worker messages
 interface BackgroundMessage {
-  type: 'GET_PIPELINE_STATUS' | 'SET_PIPELINE_STATUS' | 'OPEN_INSTALLER' | 'TAB_ACTIVATED';
+  type: 'GET_PIPELINE_STATUS' | 'SET_PIPELINE_STATUS' | 'OPEN_INSTALLER' | 'TAB_ACTIVATED' | 'START_ML' | 'STOP_ML' | 'GET_STATUS';
   payload?: any;
 }
 
@@ -100,6 +100,22 @@ chrome.runtime.onMessage.addListener((message: BackgroundMessage, sender, sendRe
       sendResponse({ success: true });
       return true;
 
+    case 'GET_STATUS':
+      sendResponse({ success: true, data: pipelineStatus });
+      return true;
+
+    case 'START_ML':
+      pipelineStatus.status = 'running';
+      broadcastToMeetTabs({ type: 'ML_START' });
+      sendResponse({ success: true });
+      return true;
+
+    case 'STOP_ML':
+      pipelineStatus.status = 'idle';
+      broadcastToMeetTabs({ type: 'ML_STOP' });
+      sendResponse({ success: true });
+      return true;
+
     case 'TAB_ACTIVATED':
       // Handle tab activation for popup state management
       handleTabActivation(message.payload);
@@ -136,8 +152,8 @@ chrome.tabs.onActivated.addListener(async (activeInfo) => {
   try {
     const tab = await chrome.tabs.get(activeInfo.tabId);
     if (tab.url?.includes('meet.google.com')) {
-      // Update pipeline status when Meet tab becomes active
-      pipelineStatus.status = 'idle'; // Reset to idle when switching tabs
+      // Logic for updating status on tab switch removed to prevent accidental resets
+      console.log('Meet tab activated, maintaining current pipeline status');
     }
   } catch (error) {
     console.error('Error handling tab activation:', error);
@@ -175,5 +191,21 @@ chrome.action.onClicked.addListener(async (tab) => {
   const modelsInstalled = await checkModelsInstalled();
   pipelineStatus.modelsInstalled = modelsInstalled;
 });
+
+// Broadcast message to all Google Meet tabs
+async function broadcastToMeetTabs(message: any) {
+  const tabs = await chrome.tabs.query({ url: 'https://meet.google.com/*' });
+  console.log(`Found ${tabs.length} Google Meet tabs for broadcast`);
+  for (const tab of tabs) {
+    if (tab.id) {
+      try {
+        await chrome.tabs.sendMessage(tab.id, message);
+        console.log(`Successfully sent ${message.type} to tab ${tab.id}`);
+      } catch (e) {
+        console.warn(`Failed to send message to tab ${tab.id}:`, e);
+      }
+    }
+  }
+}
 
 console.log('LingoHands service worker initialized');

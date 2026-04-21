@@ -88,13 +88,16 @@ import { AudioCapturer } from './AudioCapturer';
 import { useCaptionStore, SignToken, WordToken } from '../store/captionStore';
 import { usePipelineStore } from '../store/pipelineStore';
 import { TTSEngine } from '../ml/TTSEngine';
+import MLWorker from '../workers/ml.worker.ts?worker&inline';
 
+// Fix for ReferenceError: global is not defined (Vite/Mediapipe dependency)
+(window as any).global = window;
 
 class ContentScriptHub {
-  private meetObserver!: MeetObserver;
-  private frameCapturer!: FrameCapturer;
-  private audioCapturer!: AudioCapturer;
-  private mlWorker!: Worker;
+  private meetObserver: MeetObserver;
+  private frameCapturer: FrameCapturer;
+  private audioCapturer: AudioCapturer;
+  private mlWorker: Worker | null = null;
   private avatarWorker: Worker | null = null;
   private captionRoot: any = null;
   private isMLRunning = false;
@@ -192,6 +195,8 @@ class ContentScriptHub {
   private async initializeTTSSettings(): Promise<void> {
     try {
       // await this.ttsEngine.init(); // Method doesn't exist - temporarily disabled
+      // TTSEngine constructor handles its own internal async initialization for voices
+      // No explicit .init() needed anymore
       
       // Load TTS settings from storage
       const result = await (globalThis as any).chrome?.storage?.sync?.get(['ttsSettings']) || {};
@@ -213,35 +218,18 @@ class ContentScriptHub {
 
   private async initializeMLWorker(): Promise<void> {
     try {
-      // Use blob URL to bypass CSP restrictions
-      let workerUrl: string;
-      
-      if ((globalThis as any).chrome?.runtime?.getURL) {
-        const extensionUrl = (globalThis as any).chrome.runtime.getURL('workers/ml.worker.js');
-        const response = await fetch(extensionUrl);
-        const workerCode = await response.text();
-        const blob = new Blob([workerCode], { type: 'application/javascript' });
-        workerUrl = URL.createObjectURL(blob);
-      } else {
-        // Fallback for development
-        workerUrl = '../workers/ml.worker.js';
-      }
-      
-      console.log('Content Script: ML worker URL:', workerUrl);
-      
-      this.mlWorker = new Worker(workerUrl, { 
-        type: 'module',
-        name: 'LingoHands-ML-Worker'
-      });
+      this.mlWorker = new MLWorker();
       
       this.mlWorker.onmessage = (event: MessageEvent) => {
         this.handleMLWorkerMessage(event.data);
       };
-      console.log('Content Script: ML Worker initialized');
+      
+      console.log('Content Script: ML Worker initialized via Vite inline module');
       this.pipelineStore.setStatus('idle');
     } catch (error) {
       console.error('Content Script: Failed to initialize ML Worker:', error);
       this.pipelineStore.setError(`ML Worker initialization failed: ${error}`);
+      this.mlWorker = null;
     }
   }
 
@@ -298,9 +286,11 @@ class ContentScriptHub {
       });
     }
 
-    this.mlWorker.onmessage = (event: MessageEvent) => {
-      this.handleMLWorkerMessage(event.data);
-    };
+    if (this.mlWorker) {
+      this.mlWorker.onmessage = (event: MessageEvent) => {
+        this.handleMLWorkerMessage(event.data);
+      };
+    }
   }
 
   private startMeetObservation(): void {
@@ -313,8 +303,10 @@ class ContentScriptHub {
     console.log('Content Script: Video tile ready, starting capture');
     
     this.frameCapturer.setVideoElement(video);
-    // this.audioCapturer.setMLWorkerPort(this.mlWorker.port as any);
-    // this.frameCapturer.setMLWorkerPort(this.mlWorker.port as any); // Port property doesn't exist
+    if (this.mlWorker) {
+      this.frameCapturer.setMLWorkerPort(this.mlWorker as any);
+      this.audioCapturer.setMLWorkerPort(this.mlWorker as any);
+    }
     
     this.startCapture();
     this.initializeCaptionOverlay();
@@ -338,142 +330,50 @@ class ContentScriptHub {
   }
 
   private initializeCaptionOverlay(): void {
-    // Create a simple caption overlay that doesn't rely on React initially
+    if (document.getElementById('lingohands-caption-host')) return;
+
     this.shadowHost = document.createElement('div');
     this.shadowHost.id = 'lingohands-caption-host';
     
-    // Style the host directly for debugging
-    this.shadowHost.style.position = 'fixed';
-    this.shadowHost.style.top = '0';
-    this.shadowHost.style.left = '0';
-    this.shadowHost.style.width = '100%';
-    this.shadowHost.style.height = '100%';
-    this.shadowHost.style.pointerEvents = 'none';
-    this.shadowHost.style.zIndex = '2147483647';
-    this.shadowHost.style.backgroundColor = 'rgba(255, 0, 0, 0.1)'; // Debug: light red background
-    
-    // Create caption container
-    const captionContainer = document.createElement('div');
-    captionContainer.id = 'lingohands-caption-container';
-    captionContainer.style.position = 'absolute';
-    captionContainer.style.bottom = '20px';
-    captionContainer.style.left = '20px';
-    captionContainer.style.backgroundColor = 'rgba(0, 0, 0, 0.8)';
-    captionContainer.style.color = 'white';
-    captionContainer.style.padding = '10px';
-    captionContainer.style.borderRadius = '5px';
-    captionContainer.style.fontFamily = 'Arial';
-    captionContainer.style.fontSize = '14px';
-    captionContainer.style.maxWidth = '300px';
-    captionContainer.style.minHeight = '40px';
-    captionContainer.innerHTML = '<div id="caption-text">Waiting for captions...</div>';
-    
-    this.shadowHost.appendChild(captionContainer);
-    document.body.appendChild(this.shadowHost);
-    
-    console.log('Content Script: Caption overlay initialized with debug styling');
-  }
+    // Position the host to cover the whole screen, but pass clicks through
+    Object.assign(this.shadowHost.style, {
+      position: 'fixed',
+      top: '0',
+      left: '0',
+      width: '100vw',
+      height: '100vh',
+      pointerEvents: 'none',
+      zIndex: '2147483647'
+    });
 
-  private initializeAvatarOverlay(): void {
-    console.log('Content Script: Starting avatar overlay initialization');
-    
-    this.avatarOverlay = document.createElement('div');
-    this.avatarOverlay.id = 'lingohands-avatar-host';
-    
-    // Make overlay highly visible for debugging
-    this.avatarOverlay.style.cssText = `
-      position: fixed;
-      top: 50px;
-      right: 50px;
-      width: 300px;
-      height: 400px;
-      background: red;
-      border: 5px solid yellow;
-      border-radius: 10px;
-      z-index: 999999999;
-      pointer-events: auto;
-      color: white;
-      font-size: 20px;
-      font-weight: bold;
-      padding: 20px;
-      box-sizing: border-box;
-    `;
-    
-    // Add immediate visible text
-    this.avatarOverlay.innerHTML = 'AVATAR OVERLAY TEST - If you see this, the overlay is working!';
-    
-    console.log('Content Script: Avatar overlay element created:', this.avatarOverlay);
-    console.log('Content Script: Avatar overlay styles:', this.avatarOverlay.style.cssText);
-    
-    // Create container for canvas
+    const shadowRoot = this.shadowHost.attachShadow({ mode: 'open' });
     const container = document.createElement('div');
-    container.style.cssText = `
-      position: absolute;
-      top: 20px;
-      right: 20px;
-      width: 260px;
-      height: 360px;
-      background: rgba(0,0,0,0.9);
-      border-radius: 8px;
-      overflow: hidden;
-    `;
+    container.id = 'lingohands-caption-container';
     
-    // Create canvas for avatar rendering
-    this.avatarCanvas = document.createElement('canvas');
-    this.avatarCanvas.id = 'lingohands-avatar-canvas';
-    this.avatarCanvas.width = 256;
-    this.avatarCanvas.height = 256;
-    this.avatarCanvas.style.cssText = `
-      width: 100%;
-      height: 100%;
-      border-radius: 8px;
-      background: rgba(255, 0, 0, 0.1);
-    `;
-    this.avatarContext = this.avatarCanvas.getContext('2d');
+    // Ensure container is also full-screen
+    Object.assign(container.style, {
+      width: '100%',
+      height: '100%',
+      position: 'relative'
+    });
+
+    shadowRoot.appendChild(container);
     
-    // Add a loading indicator
-    const loadingText = document.createElement('div');
-    loadingText.id = 'avatar-loading-text';
-    loadingText.textContent = 'Avatar Loading...';
-    loadingText.style.cssText = `
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      color: white;
-      font-family: Arial;
-      font-size: 14px;
-      text-align: center;
-    `;
+    this.captionRoot = createRoot(container);
+    this.captionRoot.render(React.createElement(CaptionMount));
     
-    container.appendChild(loadingText);
-    container.appendChild(this.avatarCanvas);
-    this.avatarOverlay.appendChild(container);
-    // Check if body exists
-    if (!document.body) {
-      console.error('Content Script: document.body not available, waiting for DOM ready');
-      document.addEventListener('DOMContentLoaded', () => {
-        if (document.body && this.avatarOverlay) {
-          document.body.appendChild(this.avatarOverlay);
-          console.log('Content Script: Avatar overlay added to body after DOM ready');
-        }
-      });
-    } else {
-      document.body.appendChild(this.avatarOverlay);
-      console.log('Content Script: Avatar overlay added to body immediately');
-    }
+    // Inject any required global styles into the shadow root if needed
+    // For now, we rely on inline styles in the components
     
-    // Verify the overlay is in the DOM
-    setTimeout(() => {
-      const overlay = document.getElementById('lingohands-avatar-host');
-      console.log('Content Script: Avatar overlay found in DOM:', !!overlay);
-      if (overlay) {
-        console.log('Content Script: Avatar overlay element:', overlay);
-        console.log('Content Script: Avatar overlay computed style:', window.getComputedStyle(overlay));
-      }
-    }, 1000);
+    document.body.appendChild(this.shadowHost);
+    console.log('Content Script: Caption overlay shadow host appended to body');
     
-    console.log('Content Script: Avatar overlay initialization completed');
+    // Safety check: verify visibility
+    const checkVisibility = () => {
+      const rect = this.shadowHost?.getBoundingClientRect();
+      console.log('Content Script: Host visible rect:', rect);
+    };
+    setTimeout(checkVisibility, 1000);
   }
 
   private handleMLWorkerMessage(data: any): void {
@@ -529,10 +429,12 @@ class ContentScriptHub {
     this.isMLRunning = true;
     this.startCapture();
     
-    this.mlWorker.postMessage({
-      type: 'ML_START',
-      timestamp: performance.now()
-    });
+    if (this.mlWorker) {
+      this.mlWorker.postMessage({
+        type: 'ML_START',
+        timestamp: performance.now()
+      });
+    }
     
     console.log('Content Script: ML processing started');
   }
@@ -543,10 +445,12 @@ class ContentScriptHub {
     this.isMLRunning = false;
     this.stopCapture();
     
-    this.mlWorker.postMessage({
-      type: 'ML_STOP',
-      timestamp: performance.now()
-    });
+    if (this.mlWorker) {
+      this.mlWorker.postMessage({
+        type: 'ML_STOP',
+        timestamp: performance.now()
+      });
+    }
     
     console.log('Content Script: ML processing stopped');
   }
@@ -560,6 +464,13 @@ class ContentScriptHub {
     // Add to caption store (for React when it's working)
     this.captionStore.pushToken(payload);
     
+    // SLR Path continues to TTS if enabled (so the deaf user's signs are spoken aloud)
+    const ttsSettings = this.ttsEngine.getSettings();
+    if (ttsSettings.enabled) {
+      console.log(`SLR Pipeline continuing to TTS: "${payload.gloss}"`);
+      this.ttsEngine.speak(payload.gloss);
+    }
+    
     // Log SLR pipeline completion
     console.log(`SLR Pipeline Complete: ${payload.gloss} (${(payload.confidence * 100).toFixed(1)}% confidence)`);
   }
@@ -567,20 +478,8 @@ class ContentScriptHub {
   private handleWordToken(payload: WordToken): void {
     console.log('Content Script: STT Path - Received WORD_TOKEN:', payload);
     
-    // Update caption display directly
-    this.updateCaptionDisplay(`WORD: ${payload.word} (${(payload.confidence * 100).toFixed(1)}%)`);
-    
-    // STT Path continues to TTS if enabled
-    const ttsSettings = this.ttsEngine.getSettings();
-    if (ttsSettings.enabled) {
-      console.log(`STT Pipeline continuing to TTS: "${payload.word}"`);
-      this.ttsEngine.speak(payload.word);
-    } else {
-      console.log(`STT Pipeline: TTS disabled, skipping vocalization of "${payload.word}"`);
-    }
-    
-    // Add to caption store (for React when it's working)
-    this.captionStore.pushToken(payload);
+    // Add to caption store (This will automatically trigger the AvatarOverlay if it matches a sign!)
+    this.captionStore.pushToken({ gloss: payload.word, confidence: payload.confidence, timestampMs: payload.timestampMs });
     
     // Log STT pipeline completion
     console.log(`STT Pipeline Complete: ${payload.word} (${(payload.confidence * 100).toFixed(1)}% confidence)`);
@@ -710,7 +609,11 @@ class ContentScriptHub {
     this.frameCapturer.dispose();
     this.audioCapturer.dispose();
     this.ttsEngine.dispose();
-    this.mlWorker.terminate();
+    
+    if (this.mlWorker) {
+      this.mlWorker.terminate();
+      this.mlWorker = null;
+    }
     
     if (this.avatarWorker) {
       this.avatarWorker.terminate();
@@ -740,4 +643,4 @@ window.addEventListener('beforeunload', () => {
   contentHub.dispose();
 });
 
-(global as any).lingohandsContentHub = contentHub;
+(globalThis as any).lingohandsContentHub = contentHub;
