@@ -4,7 +4,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HierarchicalAnimator } from './BoneHierarchy';
-import { LandmarkMapper } from './LandmarkMapper';
 import { LandmarkFrame } from '../types/landmarks';
 
 export interface AvatarModelOptions {
@@ -29,11 +28,11 @@ export class AvatarModel {
   private onProgressCallback?: (progress: ModelLoadProgress) => void;
   private onErrorCallback?: (error: Error) => void;
   private animator: HierarchicalAnimator | null = null;
-  private landmarkMapper: LandmarkMapper | null = null;
+  private loadedAnimations: Map<string, Array<{bone: string, euler: THREE.Euler}>> = new Map();
 
   constructor(options: AvatarModelOptions = {}) {
-    this.loader = new GLTFLoader();
     this.loadingManager = new THREE.LoadingManager();
+    this.loader = new GLTFLoader(this.loadingManager);
     
     // Set up loading manager callbacks
     this.loadingManager.onLoad = () => {
@@ -60,10 +59,13 @@ export class AvatarModel {
   /**
    * Load the avatar model from GLTF/GLB file
    */
-  async loadModel(modelPath: string = '/684c0f35-ba0b-48e0-ab19-db572ea748d3.glb'): Promise<THREE.Group> {
+  async loadModel(modelPath?: string): Promise<THREE.Group> {
+    const resolvedPath = modelPath || (typeof chrome !== 'undefined' && chrome.runtime?.getURL 
+      ? chrome.runtime.getURL('684c0f35-ba0b-48e0-ab19-db572ea748d3.glb')
+      : '/684c0f35-ba0b-48e0-ab19-db572ea748d3.glb');
     return new Promise((resolve, reject) => {
       this.loader.load(
-        modelPath,
+        resolvedPath,
         (gltf) => {
           try {
             this.model = gltf.scene;
@@ -84,8 +86,8 @@ export class AvatarModel {
             this.animator = new HierarchicalAnimator(this.model);
             this.animator.initializeFromModel(this.model);
             
-            // Initialize landmark mapper
-            this.landmarkMapper = new LandmarkMapper(this.animator);
+            // Preload animations
+            this.preloadAnimations(['hello', 'how', 'are', 'you', 'please']);
             
             console.log('AvatarModel: Model loaded successfully');
             resolve(this.model);
@@ -113,10 +115,10 @@ export class AvatarModel {
     if (!this.model) return;
 
     // Scale model appropriately for Meet overlay
-    this.model.scale.set(0.8, 0.8, 0.8);
+    this.model.scale.set(1.0, 1.0, 1.0);
     
-    // Position model for optimal viewing in Meet
-    this.model.position.set(0, -0.5, 0);
+    // Position model at center for verification
+    this.model.position.set(0, 0, 0);
     
     // Ensure model is visible and properly oriented
     this.model.traverse((child) => {
@@ -155,6 +157,7 @@ export class AvatarModel {
     this.model.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         child.frustumCulled = true;
+        child.visible = true;
         
         // Optimize geometry if possible
         if (child.geometry) {
@@ -189,13 +192,6 @@ export class AvatarModel {
    */
   getAnimator(): HierarchicalAnimator | null {
     return this.animator;
-  }
-  
-  /**
-   * Get the landmark mapper
-   */
-  getLandmarkMapper(): LandmarkMapper | null {
-    return this.landmarkMapper;
   }
 
   /**
@@ -305,23 +301,83 @@ export class AvatarModel {
   }
   
   /**
-   * Process landmark frame and update avatar
+   * Preload static text animations from public folder
    */
-  processLandmarks(frame: LandmarkFrame): void {
-    if (this.landmarkMapper) {
-      this.landmarkMapper.processFrame(frame);
+  private async preloadAnimations(signs: string[]): Promise<void> {
+    for (const sign of signs) {
+      try {
+        const path = typeof chrome !== 'undefined' && chrome.runtime?.getURL 
+          ? chrome.runtime.getURL(`animations/${sign}.txt`)
+          : `/animations/${sign}.txt`;
+
+        const response = await fetch(path);
+        if (!response.ok) continue;
+        const text = await response.text();
+        
+        const lines = text.split('\n');
+        const transforms: Array<{bone: string, euler: THREE.Euler}> = [];
+        
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (trimmed.startsWith('#') || trimmed.length === 0) continue;
+          
+          const parts = trimmed.split(/\s+/);
+          if (parts.length >= 4) {
+            const boneName = parts[0];
+            const pitch = parseFloat(parts[1]);
+            const yaw = parseFloat(parts[2]);
+            const roll = parseFloat(parts[3]);
+            
+            // Three.js Euler is roughly equivalent. We convert degrees to radians.
+            const euler = new THREE.Euler(
+              THREE.MathUtils.degToRad(pitch),
+              THREE.MathUtils.degToRad(yaw),
+              THREE.MathUtils.degToRad(roll),
+              'XYZ'
+            );
+            transforms.push({ bone: boneName, euler });
+          }
+        }
+        
+        this.loadedAnimations.set(sign, transforms);
+        console.log(`AvatarModel: Preloaded animation '${sign}'`);
+      } catch (e) {
+        console.warn(`AvatarModel: Failed to load animation ${sign}:`, e);
+      }
     }
   }
 
   /**
-   * Dispose of model resources
+   * Play a static animation sign by applying Euler angles to bones
    */
-  dispose(): void {
-    if (this.landmarkMapper) {
-      this.landmarkMapper.dispose();
-      this.landmarkMapper = null;
+  public triggerSign(signName: string): void {
+    if (!this.animator) return;
+    
+    if (signName === 'idle') {
+      this.animator.resetAllBones();
+      return;
     }
     
+    const animData = this.loadedAnimations.get(signName);
+    if (animData) {
+      this.animator.resetAllBones(); // Clear previous
+      for (const pose of animData) {
+        this.animator.setBoneRotation(pose.bone, pose.euler);
+      }
+      this.animator.updateFinalBoneMatrices();
+    } else {
+      console.warn(`AvatarModel: Animation '${signName}' not found`);
+    }
+  }
+
+  /**
+   * Process landmark frame and update avatar
+   */
+  processLandmarks(frame: LandmarkFrame): void {
+    // Deprecated: We now use static pose triggering via \`triggerSign\`
+  }
+
+  dispose(): void {
     if (this.animator) {
       this.animator.dispose();
       this.animator = null;

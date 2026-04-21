@@ -30,8 +30,8 @@ export class AvatarRenderer {
     const width = options.width || 640;
     const height = options.height || 480;
     this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    this.camera.position.set(0, 1.6, 2.5);
-    this.camera.lookAt(0, 1.2, 0);
+    this.camera.position.set(1.1, 0.8, 5.0); // Directly facing the avatar
+    this.camera.lookAt(1.1, 0.5, 0); // Focus on the avatar's core
 
     // Feature detection for OffscreenCanvas
     this.detectOffscreenCanvasSupport(options.canvas);
@@ -80,11 +80,11 @@ export class AvatarRenderer {
       console.log('AvatarRenderer: WebGL renderer initialized successfully');
       
       // Add basic lighting
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+      const ambientLight = new THREE.AmbientLight(0xffffff, 1.5);
       this.scene.add(ambientLight);
       
-      const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-      directionalLight.position.set(1, 1, 0.5);
+      const directionalLight = new THREE.DirectionalLight(0xffffff, 2.0);
+      directionalLight.position.set(5, 5, 5);
       this.scene.add(directionalLight);
       
       // Initialize avatar model

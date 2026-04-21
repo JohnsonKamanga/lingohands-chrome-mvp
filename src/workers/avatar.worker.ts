@@ -5,7 +5,7 @@ import { AvatarRenderer } from '../avatar/AvatarRenderer';
 import { LandmarkFrame } from '../types/landmarks';
 
 interface AvatarWorkerMessage {
-  type: 'init' | 'render' | 'updateLandmarks' | 'dispose';
+  type: 'init' | 'render' | 'updateLandmarks' | 'triggerSign' | 'dispose';
   data?: any;
 }
 
@@ -35,6 +35,10 @@ self.addEventListener('message', async (event: MessageEvent<AvatarWorkerMessage>
         
       case 'updateLandmarks':
         handleUpdateLandmarks(data);
+        break;
+
+      case 'triggerSign':
+        handleTriggerSign(data);
         break;
         
       case 'dispose':
@@ -119,6 +123,17 @@ function handleUpdateLandmarks(landmarkFrame: LandmarkFrame): void {
     }
   } catch (error) {
     console.error('Avatar worker: Failed to update landmarks:', error);
+  }
+}
+
+/**
+ * Trigger a specific sign animation
+ */
+function handleTriggerSign(data: { sign: string }): void {
+  if (!avatarRenderer) return;
+  const avatarModel = avatarRenderer.getAvatarModel();
+  if (avatarModel) {
+    avatarModel.triggerSign(data.sign);
   }
 }
 

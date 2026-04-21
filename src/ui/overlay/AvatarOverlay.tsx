@@ -1,4 +1,88 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { AvatarRenderer } from '../../avatar/AvatarRenderer';
+import { useCaptionStore } from '../../store/captionStore';
 
-export const AvatarOverlay = () => {
-  return <div>Avatar Overlay</div>;
+export const AvatarOverlay: React.FC = () => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<AvatarRenderer | null>(null);
+  const { tokens } = useCaptionStore();
+  const [isLoaded, setIsLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!canvasRef.current) return;
+    
+    const initRenderer = async () => {
+      const renderer = new AvatarRenderer({ width: 320, height: 240 });
+      rendererRef.current = renderer;
+      
+      try {
+        console.log("[AvatarOverlay] Initializing renderer...");
+        await renderer.init(canvasRef.current!);
+        console.log("[AvatarOverlay] Renderer initialized, model loading triggered.");
+        
+        // Ensure model triggers its idle state
+        renderer.getAvatarModel()?.triggerSign('idle');
+        
+        renderer.startAnimation(() => {
+          renderer.render();
+        });
+        
+        setIsLoaded(true);
+      } catch (err) {
+        console.error("AvatarOverlay initialization failed", err);
+      }
+    };
+    
+    initRenderer();
+    
+    return () => {
+      if (rendererRef.current) {
+        rendererRef.current.dispose();
+      }
+    };
+  }, []);
+
+  // Listen to new sign tokens coming from Python WebSocket (via Zustand store)
+  useEffect(() => {
+    if (!isLoaded || tokens.length === 0) return;
+    
+    const latestToken = tokens[tokens.length - 1];
+    if (latestToken && latestToken.gloss) {
+      console.log(`[AvatarOverlay] Triggering sign: ${latestToken.gloss}`);
+      
+      const model = rendererRef.current?.getAvatarModel();
+      if (model) {
+        model.triggerSign(latestToken.gloss);
+        
+        // Wait 1.5s, then return to idle
+        setTimeout(() => {
+          model.triggerSign('idle');
+        }, 1500);
+      }
+    }
+  }, [tokens, isLoaded]);
+
+  return (
+    <div className="avatar-overlay-container" style={{
+      position: 'absolute',
+      bottom: '20px',
+      right: '20px',
+      width: '320px',
+      height: '240px',
+      pointerEvents: 'none',
+      backgroundColor: '#1e293b', // Slate-800 for better visibility
+      borderRadius: '12px',
+      border: '2px solid #334155', // Slate-700
+      overflow: 'hidden',
+      boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.4)'
+    }}>
+      <canvas ref={canvasRef} style={{ width: '100%', height: '100%' }} />
+      {!isLoaded && (
+        <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', color: 'white' }}>
+          Loading Avatar...
+        </div>
+      )}
+    </div>
+  );
 };
+
