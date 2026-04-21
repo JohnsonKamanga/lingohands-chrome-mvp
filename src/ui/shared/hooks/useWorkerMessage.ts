@@ -2,7 +2,7 @@
 // LingoHands MVP - Typed wrapper around chrome.runtime.sendMessage for service worker communication
 
 import { useState, useCallback, useRef } from 'react';
-import '../../types/chrome';
+import { usePipelineStore } from '../../../store/pipelineStore';
 
 // Message types for service worker communication
 export type ServiceWorkerMessageType = 
@@ -89,6 +89,23 @@ export const useWorkerMessage = (options: UseWorkerMessageOptions = {}) => {
       }
 
       setLastResponse(typedResponse);
+
+      // Sync with global pipeline store if status info is present
+      if (typedResponse.success && typedResponse.data) {
+        const pipelineStore = usePipelineStore.getState();
+        const data = typedResponse.data;
+        if (data.status) {
+          pipelineStore.setStatus(data.status);
+        }
+        if (typeof data.progress === 'number') {
+          pipelineStore.updateProgress(data.progress);
+        }
+        if (data.errorMessage !== undefined) {
+          if (data.errorMessage) pipelineStore.setError(data.errorMessage);
+          else pipelineStore.clearError();
+        }
+      }
+
       return typedResponse;
       
     } catch (err) {
