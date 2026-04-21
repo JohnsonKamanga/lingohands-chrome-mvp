@@ -4,6 +4,7 @@
 export interface FrameCapturerOptions {
   targetFPS?: number;
   onFrame?: (bitmap: ImageBitmap, timestamp: number) => void;
+  onFeatures?: (features: Float32Array, timestamp: number) => void;
   onError?: (error: Error) => void;
 }
 
@@ -16,9 +17,10 @@ export class FrameCapturer {
   private frameInterval: number;
   private lastFrameTime = 0;
   private onFrameCallback: ((bitmap: ImageBitmap, timestamp: number) => void) | null = null;
+  private onFeaturesCallback: ((features: Float32Array, timestamp: number) => void) | null = null;
   private onErrorCallback: ((error: Error) => void) | null = null;
   
-  // Stub ML Worker port (will be replaced with actual worker)
+  // Stub ML Worker port (now used for FEATURES)
   private mlWorkerPort: MessagePort | null = null;
 
   constructor(options: FrameCapturerOptions = {}) {
@@ -188,22 +190,11 @@ export class FrameCapturer {
       // Create ImageBitmap from canvas
       const bitmap = await createImageBitmap(canvas);
 
-      // Transfer to ML Worker (zero-copy)
-      if (this.mlWorkerPort) {
-        this.mlWorkerPort.postMessage({
-          type: 'FRAME',
-          bitmap: bitmap,
-          timestamp: timestamp
-        }, [bitmap]); // Transfer ownership for zero-copy
-      }
-
-      // Call callback if provided
+      // Transfer to ML Worker? (We now rely on onFeatures for main-thread ML)
+      // We still keep onFrame for visualization if needed
       if (this.onFrameCallback) {
         this.onFrameCallback(bitmap, timestamp);
       }
-
-      // Clean up
-      canvas.remove();
 
     } catch (error) {
       // Ensure we don't log 'undefined' if error is not an object
@@ -251,8 +242,8 @@ export class FrameCapturer {
     if (options.targetFPS !== undefined) {
       this.setTargetFPS(options.targetFPS);
     }
-    if (options.onFrame !== undefined) {
-      this.onFrameCallback = options.onFrame;
+    if (options.onFeatures !== undefined) {
+      this.onFeaturesCallback = options.onFeatures;
     }
     if (options.onError !== undefined) {
       this.onErrorCallback = options.onError;
