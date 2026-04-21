@@ -1,14 +1,15 @@
 // Landmark and Avatar Types
 // Placeholder for LingoHands MVP build system
 
-export interface Vec3 {
+export interface LandmarkPoint {
   x: number;
   y: number;
   z: number;
+  visibility?: number;
 }
 
-export type HandLandmarks = Vec3[];
-export type PoseLandmarks = Vec3[];
+export type HandLandmarks = LandmarkPoint[];
+export type PoseLandmarks = LandmarkPoint[];
 
 export interface LandmarkFrame {
   timestampMs: number;

@@ -1,13 +1,15 @@
-// ML Worker (Shared Worker)
-// LingoHands MVP - SharedWorker entry point with message routing for ML pipelines
+// ML Worker (Standard Worker)
+// LingoHands MVP - Standard Worker entry point with message routing for ML pipelines
 
 import { LandmarkPipeline } from '../ml/LandmarkPipeline';
+import { SignClassifierClient } from '../ml/SignClassifierClient';
 import { ContentToML, MLToContent, MLConfig } from '../types/events';
 import { LandmarkFrame } from '../types/landmarks';
 
 interface MLWorkerState {
   isRunning: boolean;
   landmarkPipeline: LandmarkPipeline | null;
+  classifierClient: SignClassifierClient | null;
   avatarPort: MessagePort | null;
   contentPorts: Set<MessagePort>;
 }
@@ -15,20 +17,14 @@ interface MLWorkerState {
 const state: MLWorkerState = {
   isRunning: false,
   landmarkPipeline: null,
+  classifierClient: null,
   avatarPort: null,
-  contentPorts: new Set(),
+  contentPorts: new Set(), // Kept for type compatibility but not used in standard worker
 };
 
-// Broadcast message to all connected content scripts
+// Broadcast message to content script (Standard Worker uses self.postMessage)
 function broadcastToContent(message: MLToContent): void {
-  state.contentPorts.forEach(port => {
-    try {
-      port.postMessage(message);
-    } catch (error) {
-      console.error('Failed to send message to content port:', error);
-      state.contentPorts.delete(port);
-    }
-  });
+  self.postMessage(message);
 }
 
 // Send message to avatar worker
@@ -52,6 +48,22 @@ async function handleMLStart(message: { type: 'ML_START'; config: MLConfig }): P
     state.landmarkPipeline = new LandmarkPipeline();
     await state.landmarkPipeline.init();
     
+    // Initialize Python Bridge
+    state.classifierClient = new SignClassifierClient(
+      'ws://127.0.0.1:65432',
+      (result) => {
+        // Handle visual sign prediction (captured hand signs -> captions)
+        if (result.confidence > 0.7) {
+          broadcastToContent({ type: 'SIGN_TOKEN', sign: result.sign });
+        }
+      },
+      (word) => {
+        // Handle voice trigger (audio heard by Python -> avatar animation)
+        broadcastToContent({ type: 'WORD_TOKEN', word: word });
+        sendToAvatar({ type: 'triggerSign', data: { sign: word } });
+      }
+    );
+    
     state.isRunning = true;
     
     console.log('ML pipelines initialized successfully');
@@ -69,6 +81,11 @@ function handleMLStop(): void {
   
   state.isRunning = false;
   state.landmarkPipeline = null;
+  
+  if (state.classifierClient) {
+    state.classifierClient.dispose();
+    state.classifierClient = null;
+  }
   
   // Clear avatar port reference
   state.avatarPort = null;
@@ -100,6 +117,11 @@ async function handleFrame(message: { type: 'FRAME'; bitmap: ImageBitmap }): Pro
     
     // Forward to avatar worker if connected
     sendToAvatar({ type: 'LANDMARK', frame: landmarkFrame });
+
+    // Send to Python Bridge for sign classification
+    if (state.classifierClient) {
+      state.classifierClient.predict(landmarkFrame);
+    }
     
     // Clean up bitmap
     message.bitmap.close();
@@ -152,50 +174,13 @@ function handleMessage(event: MessageEvent<ContentToML>): void {
   }
 }
 
-// Handle new connection to SharedWorker
-function handleConnect(event: MessageEvent): void {
-  const port = event.ports[0];
-  
-  // Determine the type of connection based on the first message
-  port.onmessage = (event: MessageEvent) => {
-    const message = event.data;
-    
-    // Handle avatar worker connection
-    if (message.type === 'AVATAR_CONNECT') {
-      console.log('Avatar worker connected');
-      state.avatarPort = port;
-      port.onmessage = handleMessage;
-      return;
-    }
-    
-    // Handle content script connection
-    if (message.type === 'CONTENT_CONNECT') {
-      console.log('Content script connected');
-      state.contentPorts.add(port);
-      port.onmessage = handleMessage;
-      
-      // Send current status
-      if (state.isRunning) {
-        port.postMessage({ type: 'ML_READY' });
-      }
-      return;
-    }
-    
-    // For subsequent messages, treat as regular ML messages
-    handleMessage(event);
-  };
-  
-  // Start the connection
-  port.start();
-}
-
-// Set up SharedWorker connection handler
-(self as any).onconnect = handleConnect;
+// Set up Standard Worker message handler
+self.onmessage = handleMessage;
 
 // Handle worker termination
-self.onclose = () => {
+self.addEventListener('close', () => {
   console.log('ML worker closing');
   handleMLStop();
-};
+});
 
 console.log('LingoHands ML worker loaded and ready');
