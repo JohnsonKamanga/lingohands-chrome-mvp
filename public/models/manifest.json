@@ -1,0 +1,66 @@
+{
+  "version": "1.0.0",
+  "totalSize": 122953310,
+  "models": [
+    {
+      "id": "sign_classifier",
+      "name": "Sign Classifier",
+      "description": "ONNX model for Sign Language Recognition (SLR)",
+      "type": "onnx",
+      "url": "models/sign_classifier.onnx",
+      "size": 480532,
+      "hash": "sha256:bba32e10fde2cc60640e0a9f50776a5962c9cd8ea556506345ce6c2ee2861ff2",
+      "required": true,
+      "category": "recognition"
+    },
+    {
+      "id": "mediapipe_holistic",
+      "name": "MediaPipe Holistic",
+      "description": "MediaPipe Holistic landmarker task",
+      "type": "wasm",
+      "url": "models/holistic_landmarker.task",
+      "size": 13683609,
+      "hash": "sha256:e2dab61191e2dcd0a15f943d8e3ed1dce13c82dfa597b9dd39f562975a50c3f8",
+      "required": true,
+      "category": "recognition"
+    },
+    {
+      "id": "moonshine_tiny_int8_encoder",
+      "name": "Moonshine Tiny Encoder",
+      "description": "STT Encoder (Moonshine Tiny)",
+      "type": "onnx",
+      "url": "models/moonshine_tiny_encoder.onnx",
+      "size": 30882331,
+      "hash": "sha256:cbbf580f703b2af2137e0f6d14cd87f31cc67bd858bfd8715403a9489982d1a5",
+      "required": false,
+      "category": "recognition"
+    },
+    {
+      "id": "moonshine_tiny_int8_decoder",
+      "name": "Moonshine Tiny Decoder",
+      "description": "STT Decoder (Moonshine Tiny)",
+      "type": "onnx",
+      "url": "models/moonshine_tiny_decoder.onnx",
+      "size": 77906761,
+      "hash": "sha256:19dfea5cba225eb38c0dc7b6e6b9464da6cb46266eab7dbcc8f3d5f9a5f5d79e",
+      "required": false,
+      "category": "recognition"
+    },
+    {
+      "id": "labels",
+      "name": "Label Map",
+      "description": "Sign label map (JSON)",
+      "type": "json",
+      "url": "models/labels.json",
+      "size": 77,
+      "hash": "sha256:0df7e579b6f0acd086f8cd052c6f87949beb10179340da3e5de5805fb9acebf3",
+      "required": true,
+      "category": "recognition"
+    }
+  ],
+  "requiredModels": ["sign_classifier", "mediapipe_holistic", "labels"],
+  "optionalModels": [
+    "moonshine_tiny_int8_encoder",
+    "moonshine_tiny_int8_decoder"
+  ]
+}
