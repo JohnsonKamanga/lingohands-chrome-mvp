@@ -47,12 +47,15 @@ export const AvatarOverlay: React.FC = () => {
     if (!isLoaded || tokens.length === 0) return;
     
     const latestToken = tokens[tokens.length - 1];
-    if (latestToken && latestToken.gloss) {
-      console.log(`[AvatarOverlay] Triggering sign: ${latestToken.gloss}`);
+    // Check both 'gloss' (from signs) and 'word' (from voice)
+    const triggerWord = (latestToken as any).gloss || (latestToken as any).word;
+    
+    if (triggerWord) {
+      console.log(`[AvatarOverlay] Triggering sign: ${triggerWord}`);
       
       const model = rendererRef.current?.getAvatarModel();
       if (model) {
-        model.triggerSign(latestToken.gloss);
+        model.triggerSign(triggerWord);
         
         // Wait 1.5s, then return to idle
         setTimeout(() => {
