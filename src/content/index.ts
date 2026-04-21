@@ -9,14 +9,17 @@ import { createRoot } from 'react-dom/client';
 import { CaptionMount } from '../ui/overlay/CaptionMount';
 import { useCaptionStore, SignToken, WordToken } from '../store/captionStore';
 import { usePipelineStore } from '../store/pipelineStore';
-import { TTSEngine } from '../tts/TTSEngine';
+import { TTSEngine } from '../ml/TTSEngine';
+import MLWorker from '../workers/ml.worker.ts?worker&inline';
 
+// Fix for ReferenceError: global is not defined (Vite/Mediapipe dependency)
+(window as any).global = window;
 
 class ContentScriptHub {
   private meetObserver: MeetObserver;
   private frameCapturer: FrameCapturer;
   private audioCapturer: AudioCapturer;
-  private mlWorker!: SharedWorker;
+  private mlWorker: Worker | null = null;
   private avatarWorker: Worker | null = null;
   private captionRoot: any = null;
   private isMLRunning = false;
@@ -58,7 +61,8 @@ class ContentScriptHub {
 
   private async initializeTTSSettings(): Promise<void> {
     try {
-      await this.ttsEngine.init();
+      // TTSEngine constructor handles its own internal async initialization for voices
+      // No explicit .init() needed anymore
       
       // Load TTS settings from storage
       const result = await (globalThis as any).chrome?.storage?.sync?.get(['ttsSettings']) || {};
@@ -78,24 +82,20 @@ class ContentScriptHub {
     }
   }
 
-  private initializeMLWorker(): void {
+  private async initializeMLWorker(): Promise<void> {
     try {
-      // Use worker URL compatible with Chrome extension
-      const workerUrl = (globalThis as any).chrome?.runtime?.getURL?.('src/workers/ml.worker.ts') || 
-                        '../workers/ml.worker.ts';
+      this.mlWorker = new MLWorker();
       
-      this.mlWorker = new SharedWorker(workerUrl, { type: 'module' });
-      
-      this.mlWorker.port.onmessage = (event: MessageEvent) => {
+      this.mlWorker.onmessage = (event: MessageEvent) => {
         this.handleMLWorkerMessage(event.data);
       };
       
-      this.mlWorker.port.start();
-      console.log('Content Script: ML Worker initialized');
+      console.log('Content Script: ML Worker initialized via Vite inline module');
       this.pipelineStore.setStatus('idle');
     } catch (error) {
       console.error('Content Script: Failed to initialize ML Worker:', error);
       this.pipelineStore.setError(`ML Worker initialization failed: ${error}`);
+      this.mlWorker = null;
     }
   }
 
@@ -115,9 +115,11 @@ class ContentScriptHub {
       });
     }
 
-    this.mlWorker.port.onmessage = (event: MessageEvent) => {
-      this.handleMLWorkerMessage(event.data);
-    };
+    if (this.mlWorker) {
+      this.mlWorker.onmessage = (event: MessageEvent) => {
+        this.handleMLWorkerMessage(event.data);
+      };
+    }
   }
 
   private startMeetObservation(): void {
@@ -130,8 +132,10 @@ class ContentScriptHub {
     console.log('Content Script: Video tile ready, starting capture');
     
     this.frameCapturer.setVideoElement(video);
-    this.audioCapturer.setMLWorkerPort(this.mlWorker.port);
-    this.frameCapturer.setMLWorkerPort(this.mlWorker.port);
+    if (this.mlWorker) {
+      this.frameCapturer.setMLWorkerPort(this.mlWorker as any);
+      this.audioCapturer.setMLWorkerPort(this.mlWorker as any);
+    }
     
     this.startCapture();
     this.initializeCaptionOverlay();
@@ -155,27 +159,50 @@ class ContentScriptHub {
   }
 
   private initializeCaptionOverlay(): void {
+    if (document.getElementById('lingohands-caption-host')) return;
+
     this.shadowHost = document.createElement('div');
     this.shadowHost.id = 'lingohands-caption-host';
     
+    // Position the host to cover the whole screen, but pass clicks through
+    Object.assign(this.shadowHost.style, {
+      position: 'fixed',
+      top: '0',
+      left: '0',
+      width: '100vw',
+      height: '100vh',
+      pointerEvents: 'none',
+      zIndex: '2147483647'
+    });
+
     const shadowRoot = this.shadowHost.attachShadow({ mode: 'open' });
     const container = document.createElement('div');
     container.id = 'lingohands-caption-container';
     
-    const style = document.createElement('style');
-    style.textContent = `
-      :host { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2147483647; }
-      #lingohands-caption-container { position: absolute; bottom: 20px; left: 20px; background: rgba(0,0,0,0.8); color: white; padding: 10px; border-radius: 5px; font-family: Arial; font-size: 14px; max-width: 300px; }
-    `;
-    
-    shadowRoot.appendChild(style);
+    // Ensure container is also full-screen
+    Object.assign(container.style, {
+      width: '100%',
+      height: '100%',
+      position: 'relative'
+    });
+
     shadowRoot.appendChild(container);
     
     this.captionRoot = createRoot(container);
     this.captionRoot.render(React.createElement(CaptionMount));
-    document.body.appendChild(this.shadowHost);
     
-    console.log('Content Script: Caption overlay initialized');
+    // Inject any required global styles into the shadow root if needed
+    // For now, we rely on inline styles in the components
+    
+    document.body.appendChild(this.shadowHost);
+    console.log('Content Script: Caption overlay shadow host appended to body');
+    
+    // Safety check: verify visibility
+    const checkVisibility = () => {
+      const rect = this.shadowHost?.getBoundingClientRect();
+      console.log('Content Script: Host visible rect:', rect);
+    };
+    setTimeout(checkVisibility, 1000);
   }
 
   private handleMLWorkerMessage(data: any): void {
@@ -231,10 +258,12 @@ class ContentScriptHub {
     this.isMLRunning = true;
     this.startCapture();
     
-    this.mlWorker.port.postMessage({
-      type: 'ML_START',
-      timestamp: performance.now()
-    });
+    if (this.mlWorker) {
+      this.mlWorker.postMessage({
+        type: 'ML_START',
+        timestamp: performance.now()
+      });
+    }
     
     console.log('Content Script: ML processing started');
   }
@@ -245,10 +274,12 @@ class ContentScriptHub {
     this.isMLRunning = false;
     this.stopCapture();
     
-    this.mlWorker.port.postMessage({
-      type: 'ML_STOP',
-      timestamp: performance.now()
-    });
+    if (this.mlWorker) {
+      this.mlWorker.postMessage({
+        type: 'ML_STOP',
+        timestamp: performance.now()
+      });
+    }
     
     console.log('Content Script: ML processing stopped');
   }
@@ -259,6 +290,13 @@ class ContentScriptHub {
     // Add to caption store
     this.captionStore.pushToken(payload);
     
+    // SLR Path continues to TTS if enabled (so the deaf user's signs are spoken aloud)
+    const ttsSettings = this.ttsEngine.getSettings();
+    if (ttsSettings.enabled) {
+      console.log(`SLR Pipeline continuing to TTS: "${payload.gloss}"`);
+      this.ttsEngine.speak(payload.gloss);
+    }
+    
     // Log SLR pipeline completion
     console.log(`SLR Pipeline Complete: ${payload.gloss} (${(payload.confidence * 100).toFixed(1)}% confidence)`);
   }
@@ -266,17 +304,8 @@ class ContentScriptHub {
   private handleWordToken(payload: WordToken): void {
     console.log('Content Script: STT Path - Received WORD_TOKEN:', payload);
     
-    // Add to caption store
-    this.captionStore.pushToken(payload);
-    
-    // STT Path continues to TTS if enabled
-    const ttsSettings = this.ttsEngine.getSettings();
-    if (ttsSettings.enabled) {
-      console.log(`STT Pipeline continuing to TTS: "${payload.word}"`);
-      this.ttsEngine.speak(payload.word);
-    } else {
-      console.log(`STT Pipeline: TTS disabled, skipping vocalization of "${payload.word}"`);
-    }
+    // Add to caption store (This will automatically trigger the AvatarOverlay if it matches a sign!)
+    this.captionStore.pushToken({ gloss: payload.word, confidence: payload.confidence, timestampMs: payload.timestampMs });
     
     // Log STT pipeline completion
     console.log(`STT Pipeline Complete: ${payload.word} (${(payload.confidence * 100).toFixed(1)}% confidence)`);
@@ -344,7 +373,11 @@ class ContentScriptHub {
     this.frameCapturer.dispose();
     this.audioCapturer.dispose();
     this.ttsEngine.dispose();
-    this.mlWorker.port.close();
+    
+    if (this.mlWorker) {
+      this.mlWorker.terminate();
+      this.mlWorker = null;
+    }
     
     if (this.avatarWorker) {
       this.avatarWorker.terminate();
@@ -370,4 +403,4 @@ window.addEventListener('beforeunload', () => {
   contentHub.dispose();
 });
 
-(global as any).lingohandsContentHub = contentHub;
+(globalThis as any).lingohandsContentHub = contentHub;
