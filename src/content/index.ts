@@ -159,13 +159,7 @@ class ContentScriptHub {
         this.updateDebugIndicator("Starting ML processing...");
         this.startMLProcessing();
 
-        // Add test token to verify caption display is working
-        setTimeout(() => {
-          console.log("Content Script: Injecting test caption token");
-          this.updateDebugIndicator("Injecting test caption...");
-          this.updateCaptionDisplay("TEST: Test Caption (95.0%)");
-          this.updateDebugIndicator("Test caption injected!");
-        }, 3000);
+        this.updateDebugIndicator("LingoHands: Active");
       }, 2000);
 
       this.updateDebugIndicator("LingoHands Ready!");
@@ -378,7 +372,14 @@ class ContentScriptHub {
     if (this.mlWorker) {
       this.mlWorker.postMessage({
         type: "ML_START",
-        timestamp: performance.now(),
+        payload: {
+          enableLandmarks: true,
+          enableSLR: true,
+          enableSTT: false,
+          confidenceThreshold: 0.7,
+          handDetectionConfidence: 0.6,
+          poseDetectionConfidence: 0.5,
+        },
       });
     }
 

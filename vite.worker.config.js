@@ -11,7 +11,6 @@ export default defineConfig({
   build: {
     lib: {
       entry: {
-        "avatar.worker": resolve(__dirname, "src/workers/avatar.worker.ts"),
         "ml.worker": resolve(__dirname, "src/workers/ml.worker.ts"),
       },
       formats: ["es"],
