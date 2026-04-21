@@ -1,16 +1,16 @@
 // Avatar Worker (Dedicated Worker)
 // LingoHands MVP - Handles avatar rendering and animation in dedicated thread
 
-import { AvatarRenderer } from '../avatar/AvatarRenderer';
-import { LandmarkFrame } from '../types/landmarks';
+import { AvatarRenderer } from "../avatar/AvatarRenderer";
+import { LandmarkFrame } from "../types/landmarks";
 
 interface AvatarWorkerMessage {
-  type: 'init' | 'render' | 'updateLandmarks' | 'triggerSign' | 'dispose';
+  type: "init" | "render" | "updateLandmarks" | "triggerSign" | "dispose";
   data?: any;
 }
 
 interface RenderResult {
-  type: 'renderResult';
+  type: "renderResult";
   imageData?: ImageBitmap;
   error?: string;
 }
@@ -20,84 +20,100 @@ let offscreenCanvas: OffscreenCanvas | null = null;
 let animationId: number | null = null;
 
 // Initialize avatar worker
-self.addEventListener('message', async (event: MessageEvent<AvatarWorkerMessage>) => {
-  const { type, data } = event.data;
-  
-  try {
-    switch (type) {
-      case 'init':
-        await handleInit(data);
-        break;
-        
-      case 'render':
-        await handleRender();
-        break;
-        
-      case 'updateLandmarks':
-        handleUpdateLandmarks(data);
-        break;
+self.addEventListener(
+  "message",
+  async (event: MessageEvent<AvatarWorkerMessage>) => {
+    const { type, data } = event.data;
 
-      case 'triggerSign':
-        handleTriggerSign(data);
-        break;
-        
-      case 'dispose':
-        handleDispose();
-        break;
-        
-      default:
-        console.warn('Avatar worker: Unknown message type:', type);
+    try {
+      switch (type) {
+        case "init":
+          await handleInit(data);
+          break;
+
+        case "render":
+          await handleRender();
+          break;
+
+        case "updateLandmarks":
+          handleUpdateLandmarks(data);
+          break;
+
+        case "triggerSign":
+          handleTriggerSign(data);
+          break;
+
+        case "dispose":
+          handleDispose();
+          break;
+
+        default:
+          console.warn("Avatar worker: Unknown message type:", type);
+      }
+    } catch (error) {
+      console.error("Avatar worker: Error handling message:", error);
+      postMessage({
+        type: "renderResult",
+        error: error instanceof Error ? error.message : "Unknown error",
+      } as RenderResult);
     }
-  } catch (error) {
-    console.error('Avatar worker: Error handling message:', error);
-    postMessage({
-      type: 'renderResult',
-      error: error instanceof Error ? error.message : 'Unknown error'
-    } as RenderResult);
-  }
-});
+  },
+);
 
 /**
  * Initialize avatar renderer
  */
-async function handleInit(data: { width?: number; height?: number }): Promise<void> {
+async function handleInit(data: {
+  width?: number;
+  height?: number;
+  modelUrl?: string;
+}): Promise<void> {
   try {
-    console.log('Avatar worker: Starting initialization with data:', data);
-    
+    console.log("Avatar worker: Starting initialization with data:", data);
+
     // Create offscreen canvas for rendering
     offscreenCanvas = new OffscreenCanvas(
       data?.width || 256,
-      data?.height || 256
+      data?.height || 256,
     );
-    
-    console.log('Avatar worker: OffscreenCanvas created:', offscreenCanvas.width, 'x', offscreenCanvas.height);
-    
+
+    console.log(
+      "Avatar worker: OffscreenCanvas created:",
+      offscreenCanvas.width,
+      "x",
+      offscreenCanvas.height,
+    );
+
     // Initialize avatar renderer with full model loading
     avatarRenderer = new AvatarRenderer({
       width: data?.width || 256,
-      height: data?.height || 256
+      height: data?.height || 256,
     });
-    
-    console.log('Avatar worker: AvatarRenderer created');
-    
+
+    console.log("Avatar worker: AvatarRenderer created");
+
     // Initialize with offscreen canvas and load model
-    await avatarRenderer.initWorker(offscreenCanvas);
-    
-    console.log('Avatar worker: AvatarRenderer initialized');
-    
+    await avatarRenderer.initWorker(offscreenCanvas, data?.modelUrl);
+
+    console.log("Avatar worker: AvatarRenderer initialized");
+
     // Start animation loop after initialization
     startAnimationLoop();
-    
-    console.log('Avatar worker: Animation loop started');
-    console.log('Avatar worker: Initialized successfully');
-    
-    postMessage({ type: 'renderResult' } as RenderResult);
+
+    console.log("Avatar worker: Animation loop started");
+    console.log("Avatar worker: Initialized successfully");
+
+    postMessage({ type: "renderResult" } as RenderResult);
   } catch (error) {
-    console.error('Avatar worker: Initialization failed:', error);
-    console.error('Avatar worker: Error stack:', error instanceof Error ? error.stack : String(error));
+    console.error("Avatar worker: Initialization failed:", error);
+    console.error(
+      "Avatar worker: Error stack:",
+      error instanceof Error ? error.stack : String(error),
+    );
     postMessage({
-      type: 'renderResult',
-      error: error instanceof Error ? error.message : 'Unknown initialization error'
+      type: "renderResult",
+      error:
+        error instanceof Error ? error.message : "Unknown initialization error",
     } as RenderResult);
   }
 }
@@ -107,26 +123,29 @@ async function handleInit(data: { width?: number; height?: number }): Promise<vo
  */
 async function handleRender(): Promise<void> {
   if (!avatarRenderer || !offscreenCanvas) {
-    console.warn('Avatar worker: Cannot render - not initialized');
+    console.warn("Avatar worker: Cannot render - not initialized");
     return;
   }
-  
+
   try {
     const imageBitmap = avatarRenderer.render();
-    
+
     if (imageBitmap) {
-      postMessage({
-        type: 'renderResult',
-        imageData: imageBitmap
-      } as RenderResult, { transfer: [imageBitmap] });
+      postMessage(
+        {
+          type: "renderResult",
+          imageData: imageBitmap,
+        } as RenderResult,
+        { transfer: [imageBitmap] },
+      );
     } else {
-      console.warn('Avatar worker: Render returned null');
+      console.warn("Avatar worker: Render returned null");
     }
   } catch (error) {
-    console.error('Avatar worker: Render failed:', error);
+    console.error("Avatar worker: Render failed:", error);
     postMessage({
-      type: 'renderResult',
-      error: error instanceof Error ? error.message : 'Render failed'
+      type: "renderResult",
+      error: error instanceof Error ? error.message : "Render failed",
     } as RenderResult);
   }
 }
@@ -136,10 +155,12 @@ async function handleRender(): Promise<void> {
  */
 function handleUpdateLandmarks(landmarkFrame: LandmarkFrame): void {
   if (!avatarRenderer) {
-    console.warn('Avatar worker: Cannot update landmarks - renderer not initialized');
+    console.warn(
+      "Avatar worker: Cannot update landmarks - renderer not initialized",
+    );
     return;
   }
-  
+
   try {
     // Get avatar model and process landmarks
     const avatarModel = avatarRenderer.getAvatarModel();
@@ -147,7 +168,7 @@ function handleUpdateLandmarks(landmarkFrame: LandmarkFrame): void {
       avatarModel.processLandmarks(landmarkFrame);
     }
   } catch (error) {
-    console.error('Avatar worker: Failed to update landmarks:', error);
+    console.error("Avatar worker: Failed to update landmarks:", error);
   }
 }
 
@@ -169,16 +190,16 @@ function startAnimationLoop(): void {
   if (animationId) {
     cancelAnimationFrame(animationId);
   }
-  
+
   const animate = async () => {
     try {
       await handleRender();
       animationId = requestAnimationFrame(animate);
     } catch (error) {
-      console.error('Avatar worker: Animation frame error:', error);
+      console.error("Avatar worker: Animation frame error:", error);
     }
   };
-  
+
   animationId = requestAnimationFrame(animate);
 }
 
@@ -197,22 +218,22 @@ function stopAnimationLoop(): void {
  */
 function handleDispose(): void {
   stopAnimationLoop();
-  
+
   if (avatarRenderer) {
     avatarRenderer.dispose();
     avatarRenderer = null;
   }
-  
+
   if (offscreenCanvas) {
     offscreenCanvas = null;
   }
-  
-  console.log('Avatar worker: Disposed');
+
+  console.log("Avatar worker: Disposed");
 }
 
 // Handle worker termination
-self.addEventListener('close', () => {
+self.addEventListener("close", () => {
   handleDispose();
 });
 
-console.log('LingoHands avatar worker loaded');
+console.log("LingoHands avatar worker loaded");
