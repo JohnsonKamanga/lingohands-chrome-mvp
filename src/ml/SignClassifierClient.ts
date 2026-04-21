@@ -85,10 +85,19 @@ export class SignClassifierClient {
     if (!this.isConnected || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
     const features = this.extractFeatures(frame);
+    this.predictFeatures(features);
+  }
+
+  /**
+   * Directly send pre-computed features to Python Bridge
+   */
+  public predictFeatures(features: number[] | Float32Array): void {
+    if (!this.isConnected || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+
     if (features.length === 174) {
       this.ws.send(JSON.stringify({
         type: 'predict',
-        features: features
+        features: Array.from(features)
       }));
     }
   }
