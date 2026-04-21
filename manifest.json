@@ -32,7 +32,8 @@
       "resources": [
         "assets/*",
         "*.glb",
-        "animations/*"
+        "animations/*",
+        "wasm/*"
       ],
       "matches": ["https://meet.google.com/*"]
     }
