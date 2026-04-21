@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import { crx } from '@crxjs/vite-plugin';
 import react from '@vitejs/plugin-react';
-import manifest from './manifest.json' assert { type: 'json' };
+import manifest from './manifest.json' with { type: 'json' };
 
 export default defineConfig({
   plugins: [react(), crx({ manifest })],
@@ -18,7 +18,11 @@ export default defineConfig({
         popup: 'src/ui/popup/index.html',
         options: 'src/ui/options/index.html',
         installer: 'src/ui/installer/index.html',
+        offscreen: 'src/ui/offscreen/keep-alive.html',
+        avatar_test: 'avatar-test.html',
       },
+      output: {}
     },
+    chunkSizeWarningLimit: 1000,
   },
 });
