@@ -1,0 +1,6 @@
+# Placeholder for WLASL2000 INT8 ONNX model
+# This file should be replaced with the actual trained model
+# Size: ~14.8MB expected
+# Format: ONNX INT8 quantized
+# Input shape: [1, 30, 126] (30 frames, 126 features)
+# Output shape: [1, 2000] (2000 sign classes)

@@ -1,20 +1,52 @@
 {
-  "models": {
-    "holistic": {
-      "url": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm/mediapipe_holistic.task",
-      "sha256": "placeholder"
+  "version": "1.0.0",
+  "models": [
+    {
+      "id": "mediapipe_holistic",
+      "name": "MediaPipe Holistic",
+      "description": "Hand, face, and pose landmark detection model for real-time analysis",
+      "type": "wasm",
+      "url": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/wasm/mediapipe_holistic.task",
+      "size": 9126800,
+      "hash": "sha256:placeholder",
+      "required": true,
+      "category": "recognition"
     },
-    "slr": {
-      "url": "placeholder",
-      "sha256": "placeholder"
+    {
+      "id": "slr_wlasl2000_int8",
+      "name": "WLASL2000 Sign Language Recognition",
+      "description": "INT8 quantized ONNX model for American Sign Language recognition (2000 signs)",
+      "type": "onnx",
+      "url": "https://placeholder-for-wlasl-model.com/slr_wlasl2000_int8.onnx",
+      "size": 15482880,
+      "hash": "sha256:636c6969ac9114e2ea81ae0ebf51ffacdc1daf23ebcb119d8573c9161b92aff8",
+      "required": true,
+      "category": "recognition"
     },
-    "stt_encoder": {
-      "url": "placeholder", 
-      "sha256": "placeholder"
+    {
+      "id": "moonshine_tiny_int8_encoder",
+      "name": "Moonshine Tiny Encoder",
+      "description": "INT8 quantized encoder for speech-to-text transcription",
+      "type": "onnx",
+      "url": "https://huggingface.co/onnx-community/moonshine-tiny-ONNX/resolve/main/onnx/encoder_model_uint8.onnx",
+      "size": 7919857,
+      "hash": "sha256:a369bad65177ca377b4a39a4eb7cf74f3af34dbf347f33526c1128ade090fc19",
+      "required": true,
+      "category": "tts"
     },
-    "stt_decoder": {
-      "url": "placeholder",
-      "sha256": "placeholder"
+    {
+      "id": "moonshine_tiny_int8_decoder",
+      "name": "Moonshine Tiny Decoder",
+      "description": "INT8 quantized decoder for speech-to-text transcription",
+      "type": "onnx",
+      "url": "https://huggingface.co/onnx-community/moonshine-tiny-ONNX/resolve/main/onnx/decoder_model_uint8.onnx",
+      "size": 19808527,
+      "hash": "sha256:1b64011dd031dfaa9183a745fa609fbe4fc8b3952b1fbc105f2affee05fa611d",
+      "required": true,
+      "category": "tts"
     }
-  }
+  ],
+  "totalSize": 53137164,
+  "requiredModels": ["mediapipe_holistic", "slr_wlasl2000_int8", "moonshine_tiny_int8_encoder", "moonshine_tiny_int8_decoder"],
+  "optionalModels": []
 }

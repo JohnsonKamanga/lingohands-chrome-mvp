@@ -6,7 +6,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "clean": "rm -rf dist",
+    "build": "npm run clean && npm run build:workers && npm run build:main && npm run build:content",
+    "build:workers": "vite build --config vite.worker.config.js",
+    "build:main": "vite build --emptyOutDir=false",
+    "build:content": "vite build --config vite.content.config.js --emptyOutDir=false",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "lint": "eslint src --ext .ts,.tsx",
@@ -41,6 +45,7 @@
     "playwright": "^1.43.0",
     "typescript": "^5.2.2",
     "vite": "^5.2.0",
+    "vite-plugin-static-copy": "^4.1.0",
     "vitest": "^1.4.0"
   },
   "engines": {

@@ -8,38 +8,19 @@ import { LandmarkFrame } from '../types/landmarks';
 interface MLWorkerState {
   isRunning: boolean;
   landmarkPipeline: LandmarkPipeline | null;
-  avatarPort: MessagePort | null;
-  contentPorts: Set<MessagePort>;
 }
 
 const state: MLWorkerState = {
   isRunning: false,
   landmarkPipeline: null,
-  avatarPort: null,
-  contentPorts: new Set(),
 };
 
-// Broadcast message to all connected content scripts
-function broadcastToContent(message: MLToContent): void {
-  state.contentPorts.forEach(port => {
-    try {
-      port.postMessage(message);
-    } catch (error) {
-      console.error('Failed to send message to content port:', error);
-      state.contentPorts.delete(port);
-    }
-  });
-}
-
-// Send message to avatar worker
-function sendToAvatar(message: any): void {
-  if (state.avatarPort) {
-    try {
-      state.avatarPort.postMessage(message);
-    } catch (error) {
-      console.error('Failed to send message to avatar port:', error);
-      state.avatarPort = null;
-    }
+// Send message back to content script
+function sendToContent(message: MLToContent): void {
+  try {
+    self.postMessage(message);
+  } catch (error) {
+    console.error('Failed to send message to content script:', error);
   }
 }
 
@@ -55,11 +36,11 @@ async function handleMLStart(message: { type: 'ML_START'; config: MLConfig }): P
     state.isRunning = true;
     
     console.log('ML pipelines initialized successfully');
-    broadcastToContent({ type: 'ML_READY' });
+    sendToContent({ type: 'ML_READY' });
   } catch (error) {
     console.error('Failed to initialize ML pipelines:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    broadcastToContent({ type: 'ML_ERROR', message: errorMessage });
+    sendToContent({ type: 'ML_ERROR', message: errorMessage });
   }
 }
 
@@ -96,17 +77,14 @@ async function handleFrame(message: { type: 'FRAME'; bitmap: ImageBitmap }): Pro
     }
     
     // Send landmark frame to content script
-    broadcastToContent({ type: 'LANDMARK', frame: landmarkFrame });
-    
-    // Forward to avatar worker if connected
-    sendToAvatar({ type: 'LANDMARK', frame: landmarkFrame });
+    sendToContent({ type: 'LANDMARK', frame: landmarkFrame });
     
     // Clean up bitmap
     message.bitmap.close();
   } catch (error) {
     console.error('Failed to process frame:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    broadcastToContent({ type: 'ML_ERROR', message: errorMessage });
+    sendToContent({ type: 'ML_ERROR', message: errorMessage });
   }
 }
 
@@ -152,45 +130,10 @@ function handleMessage(event: MessageEvent<ContentToML>): void {
   }
 }
 
-// Handle new connection to SharedWorker
-function handleConnect(event: MessageEvent): void {
-  const port = event.ports[0];
-  
-  // Determine the type of connection based on the first message
-  port.onmessage = (event: MessageEvent) => {
-    const message = event.data;
-    
-    // Handle avatar worker connection
-    if (message.type === 'AVATAR_CONNECT') {
-      console.log('Avatar worker connected');
-      state.avatarPort = port;
-      port.onmessage = handleMessage;
-      return;
-    }
-    
-    // Handle content script connection
-    if (message.type === 'CONTENT_CONNECT') {
-      console.log('Content script connected');
-      state.contentPorts.add(port);
-      port.onmessage = handleMessage;
-      
-      // Send current status
-      if (state.isRunning) {
-        port.postMessage({ type: 'ML_READY' });
-      }
-      return;
-    }
-    
-    // For subsequent messages, treat as regular ML messages
-    handleMessage(event);
-  };
-  
-  // Start the connection
-  port.start();
-}
-
-// Set up SharedWorker connection handler
-(self as any).onconnect = handleConnect;
+// Set up regular Worker message handler
+self.onmessage = (event: MessageEvent) => {
+  handleMessage(event);
+};
 
 // Handle worker termination
 self.onclose = () => {

@@ -280,10 +280,35 @@ export class ModelStore {
         }
       }
     } catch (error) {
-      console.warn('Cache check failed, proceeding with network fetch:', error);
+      console.warn('Cache check failed, proceeding with bundled model check:', error);
     }
 
-    // Fetch from network
+    // Try bundled model first
+    try {
+      const bundledData = await this.loadBundledModel(modelId);
+      if (bundledData) {
+        const modelInfo = await this.getModelInfo(modelId);
+        if (modelInfo) {
+          // Verify bundled data hash
+          const isValid = await CryptoHashVerifier.verifyHash(bundledData, modelInfo.hash);
+          if (isValid) {
+            // Cache the verified bundled data
+            try {
+              await this.cache.put(modelId, bundledData, modelInfo.hash);
+            } catch (cacheError) {
+              console.warn('Failed to cache bundled model:', cacheError);
+            }
+            return bundledData;
+          } else {
+            console.warn(`Bundled model ${modelId} failed hash verification`);
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('Bundled model check failed, proceeding with network fetch:', error);
+    }
+
+    // Fetch from network as fallback
     const modelInfo = await this.getModelInfo(modelId);
     if (!modelInfo) {
       throw new ModelLoadError(
@@ -322,6 +347,28 @@ export class ModelStore {
         'NETWORK_ERROR',
         modelId
       );
+    }
+  }
+
+  private async loadBundledModel(modelId: string): Promise<ArrayBuffer | null> {
+    try {
+      // Determine file extension based on model type
+      const modelInfo = await this.getModelInfo(modelId);
+      if (!modelInfo) return null;
+
+      let fileExtension = modelInfo.type === 'wasm' ? '.task' : '.onnx';
+      let bundledUrl = chrome.runtime.getURL(`models/${modelId}${fileExtension}`);
+
+      const response = await fetch(bundledUrl);
+      if (!response.ok) {
+        console.warn(`Bundled model not found: ${bundledUrl}`);
+        return null;
+      }
+
+      return await response.arrayBuffer();
+    } catch (error) {
+      console.warn(`Failed to load bundled model ${modelId}:`, error);
+      return null;
     }
   }
 

@@ -109,7 +109,10 @@ const Installer: React.FC = () => {
     ];
 
     try {
-      // Simulate model download process
+      // Import ModelStore dynamically to avoid SSR issues
+      const { modelStore } = await import('../../ml/ModelStore');
+
+      // Download models using ModelStore
       for (const modelId of modelsToDownload) {
         const model = manifest.models.find(m => m.id === modelId);
         if (!model) continue;
@@ -124,30 +127,42 @@ const Installer: React.FC = () => {
           },
         }));
 
-        // Simulate download progress
-        await simulateDownload(modelId);
+        try {
+          // Load model with progress tracking
+          await modelStore.get(modelId, {
+            onProgress: (progress) => {
+              setDownloadStates(prev => ({
+                ...prev,
+                [modelId]: {
+                  ...prev[modelId],
+                  progress: progress.percentage,
+                },
+              }));
+            }
+          });
 
-        // Update status to verifying
-        setDownloadStates(prev => ({
-          ...prev,
-          [modelId]: {
-            ...prev[modelId],
-            status: 'verifying',
-          },
-        }));
-
-        // Simulate hash verification
-        await new Promise(resolve => setTimeout(resolve, 1000));
-
-        // Update status to completed
-        setDownloadStates(prev => ({
-          ...prev,
-          [modelId]: {
-            ...prev[modelId],
-            status: 'completed',
-            progress: 100,
-          },
-        }));
+          // Update status to completed
+          setDownloadStates(prev => ({
+            ...prev,
+            [modelId]: {
+              ...prev[modelId],
+              status: 'completed',
+              progress: 100,
+            },
+          }));
+        } catch (modelError) {
+          // Handle individual model errors
+          const errorMessage = modelError instanceof Error ? modelError.message : 'Model download failed';
+          setDownloadStates(prev => ({
+            ...prev,
+            [modelId]: {
+              ...prev[modelId],
+              status: 'error',
+              error: errorMessage,
+            },
+          }));
+          throw modelError; // Re-throw to be caught by outer try-catch
+        }
       }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Download failed';
@@ -172,21 +187,7 @@ const Installer: React.FC = () => {
     }
   };
 
-  const simulateDownload = async (modelId: string) => {
-    const delay = 500 + Math.random() * 1000; // Random delay between 0.5-1.5 seconds
-
-    for (let progress = 0; progress <= 100; progress += 5) {
-      await new Promise(resolve => setTimeout(resolve, delay / 20));
-      setDownloadStates(prev => ({
-        ...prev,
-        [modelId]: {
-          ...prev[modelId],
-          progress,
-        },
-      }));
-    }
-  };
-
+  
   const getStatusColor = (status: ModelDownloadState['status']) => {
     switch (status) {
       case 'pending': return '#9e9e9e';

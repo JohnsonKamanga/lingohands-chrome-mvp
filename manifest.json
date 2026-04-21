@@ -12,30 +12,28 @@
     "https://meet.google.com/*"
   ],
   "background": {
-    "service_worker": "src/background/service-worker.ts",
-    "type": "module"
+    "service_worker": "src/background/background.js"
   },
   "content_scripts": [
     {
-      "matches": ["https://meet.google.com/*"],
-      "js": ["src/content/index.ts"],
-      "type": "module"
+      "matches": ["<all_urls>"],
+      "js": ["content.iife.js"]
     }
   ],
-  "action": {
-    "default_popup": "src/ui/popup/index.html",
+    "action": {
+    "default_popup": "index.html",
     "default_title": "LingoHands"
   },
-  "options_page": "src/ui/options/index.html",
+  "options_page": "index.html",
   "web_accessible_resources": [
     {
-      "resources": ["assets/*"],
+      "resources": ["assets/*", "*.glb", "*.svg", "models/*", "node_modules/onnxruntime-web/dist/*", "src/content/selectors.json", "workers/*"],
       "matches": ["https://meet.google.com/*"]
     }
   ],
   "icons": {
-    "16": "public/icons/icon16.png",
-    "48": "public/icons/icon48.png",
-    "128": "public/icons/icon128.png"
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
   }
 }

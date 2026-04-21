@@ -32,6 +32,10 @@ export class AvatarModel {
   private landmarkMapper: LandmarkMapper | null = null;
 
   constructor(options: AvatarModelOptions = {}) {
+    // Check if running in worker context
+    const isWorkerContext = typeof window === 'undefined';
+    
+    // Initialize loader and manager
     this.loader = new GLTFLoader();
     this.loadingManager = new THREE.LoadingManager();
     
@@ -62,10 +66,13 @@ export class AvatarModel {
    */
   async loadModel(modelPath: string = '/684c0f35-ba0b-48e0-ab19-db572ea748d3.glb'): Promise<THREE.Group> {
     return new Promise((resolve, reject) => {
+      console.log(`AvatarModel: Starting to load model from ${modelPath}`);
+      
       this.loader.load(
         modelPath,
         (gltf) => {
           try {
+            console.log('AvatarModel: GLTF loaded, processing scene');
             this.model = gltf.scene;
             
             // Set up model properties for Meet overlay context
@@ -87,7 +94,7 @@ export class AvatarModel {
             // Initialize landmark mapper
             this.landmarkMapper = new LandmarkMapper(this.animator);
             
-            console.log('AvatarModel: Model loaded successfully');
+            console.log('AvatarModel: Model loaded and processed successfully');
             resolve(this.model);
           } catch (error) {
             console.error('AvatarModel: Error processing loaded model:', error);
