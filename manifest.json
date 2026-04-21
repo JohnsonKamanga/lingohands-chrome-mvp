@@ -30,7 +30,8 @@
         "src/content/selectors.json",
         "workers/*",
         "animations/*",
-        "wasm/*"
+        "wasm/*",
+        "models/*"
       ],
       "matches": ["https://meet.google.com/*"]
     }

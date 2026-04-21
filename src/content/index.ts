@@ -1,97 +1,17 @@
 // Content Script - Central Hub
 // LingoHands MVP - Coordinates between Meet, ML Worker, UI overlays, and Avatar Worker
 
-// IMMEDIATE DEBUGGING - Add this at the very top
-console.log("=== LINGO HANDS CONTENT SCRIPT LOADING ===");
-console.log("Current URL:", window.location.href);
-console.log("Content script execution started at:", new Date().toISOString());
-
-// Test immediate DOM manipulation
-window.addEventListener("load", () => {
-  console.log("Content Script: Window loaded, creating test element");
-  const testDiv = document.createElement("div");
-  testDiv.id = "content-script-test";
-  testDiv.style.cssText = `
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 200px;
-    height: 50px;
-    background: lime;
-    border: 2px solid black;
-    z-index: 999999999;
-    color: black;
-    font-weight: bold;
-    padding: 5px;
-  `;
-  testDiv.textContent = "CONTENT SCRIPT RUNNING";
-
-  if (document.body) {
-    document.body.appendChild(testDiv);
-    console.log("Content Script: Test element added to page");
-  } else {
-    console.error("Content Script: No document.body available");
-  }
-});
-
-// Also try immediately
-if (
-  document.readyState === "complete" ||
-  document.readyState === "interactive"
-) {
-  console.log("Content Script: DOM already ready, creating immediate test");
-  const immediateTest = document.createElement("div");
-  immediateTest.id = "immediate-test";
-  immediateTest.style.cssText = `
-    position: fixed;
-    top: 60px;
-    left: 0;
-    width: 200px;
-    height: 30px;
-    background: cyan;
-    border: 2px solid black;
-    z-index: 999999999;
-    color: black;
-    font-weight: bold;
-    padding: 5px;
-  `;
-  immediateTest.textContent = "IMMEDIATE TEST";
-
-  if (document.body) {
-    document.body.appendChild(immediateTest);
-    console.log("Content Script: Immediate test element added");
-  }
-}
-
-// Create a visible debug indicator immediately
-const debugIndicator = document.createElement("div");
-debugIndicator.id = "lingohands-debug-indicator";
-debugIndicator.style.cssText = `
-  position: fixed;
-  top: 10px;
-  right: 10px;
-  background: red;
-  color: white;
-  padding: 10px;
-  border-radius: 5px;
-  z-index: 999999;
-  font-family: Arial;
-  font-size: 14px;
-  font-weight: bold;
-`;
-debugIndicator.textContent = "LingoHands Loading...";
-document.body.appendChild(debugIndicator);
-
-import { MeetObserver } from "./MeetObserver";
-import { FrameCapturer } from "./FrameCapturer";
-import { AudioCapturer } from "./AudioCapturer";
-import * as React from "react";
-import { createRoot } from "react-dom/client";
-import { CaptionMount } from "../ui/overlay/CaptionMount";
-import { useCaptionStore, SignToken, WordToken } from "../store/captionStore";
-import { usePipelineStore } from "../store/pipelineStore";
-import { TTSEngine } from "../ml/TTSEngine";
-import MLWorker from "../workers/ml.worker.ts?worker&inline";
+import { MeetObserver } from './MeetObserver';
+import { FrameCapturer } from './FrameCapturer';
+import { AudioCapturer } from './AudioCapturer';
+import * as React from 'react';
+import { createRoot } from 'react-dom/client';
+import { CaptionMount } from '../ui/overlay/CaptionMount';
+import { useCaptionStore, SignToken, WordToken } from '../store/captionStore';
+import { usePipelineStore } from '../store/pipelineStore';
+import { TTSEngine } from '../ml/TTSEngine';
+import MLWorker from '../workers/ml.worker.ts?worker&inline';
+import * as MediaPipeRunner from './MediaPipeRunner';
 
 // Fix for ReferenceError: global is not defined (Vite/Mediapipe dependency)
 (window as any).global = window;
@@ -260,6 +180,36 @@ class ContentScriptHub {
 
     this.startCapture();
     this.initializeCaptionOverlay();
+    
+    // Set up feature detection loop
+    this.frameCapturer.setOptions({
+      onFrame: (bitmap) => {
+        // We can use the frame for other things, but detection happens on the video element
+      }
+    });
+
+    // Update the frame capture handling to use MediaPipe on main thread
+    const videoElement = video;
+    const processFrame = () => {
+      if (!this.isMLRunning) return;
+      
+      const features = MediaPipeRunner.detectFrame(videoElement);
+      if (features && this.mlWorker) {
+        this.mlWorker.postMessage({
+          type: 'FEATURES',
+          features: features
+        });
+        
+        // Also simulate LANDMARK message structure for the avatar if needed
+        // (Optional: for backward compatibility with the avatar developers)
+      }
+      
+      if (this.isMLRunning) {
+        requestAnimationFrame(processFrame);
+      }
+    };
+    
+    requestAnimationFrame(processFrame);
   }
 
   private startCapture(): void {
@@ -320,13 +270,21 @@ class ContentScriptHub {
     console.log("Content Script: Received from ML Worker:", data.type);
 
     switch (data.type) {
-      case "SIGN_TOKEN":
-        // SLR Path: FrameCapturer -> ML Worker (FRAME) -> LandmarkPipeline -> SLREngine -> SIGN_TOKEN -> captionStore -> CaptionOverlay
-        this.handleSignToken(data.payload);
+      case 'SIGN_TOKEN':
+        // The worker sends { type: 'SIGN_TOKEN', sign: string }
+        this.handleSignToken({ 
+          gloss: data.sign, 
+          confidence: 1.0, 
+          timestampMs: Date.now() 
+        });
         break;
-      case "WORD_TOKEN":
-        // STT Path: AudioCapturer -> ML Worker (PCM) -> STTEngine -> WORD_TOKEN -> captionStore -> CaptionOverlay + TTSEngine (if enabled)
-        this.handleWordToken(data.payload);
+      case 'WORD_TOKEN':
+        // The worker sends { type: 'WORD_TOKEN', word: string }
+        this.handleWordToken({ 
+          word: data.word, 
+          confidence: 1.0, 
+          timestampMs: Date.now() 
+        });
         break;
       case "LANDMARK":
         // Avatar Stub Path: LandmarkFrame forwarded to AvatarWorker. BONE_STATE responses logged to console with TODO comment for avatar developer
@@ -334,7 +292,7 @@ class ContentScriptHub {
         break;
       case "ML_ERROR":
         // Error handling: Any ML_ERROR surfaces in pipelineStore and shows a toast in CaptionOverlay
-        this.handleMLError(data.payload);
+        this.handleMLError(data.message || data.payload);
         break;
       case "ML_READY":
         this.pipelineStore.setStatus("idle");
@@ -367,19 +325,32 @@ class ContentScriptHub {
     if (this.isMLRunning) return;
 
     this.isMLRunning = true;
+    
+    // Initialize MediaPipe on main thread
+    const wasmBaseUrl = (globalThis as any).chrome?.runtime?.getURL('wasm') || '/wasm';
+    MediaPipeRunner.initMediaPipe(wasmBaseUrl).catch(err => {
+      console.error('Content Script: Failed to initialize MediaPipe:', err);
+      this.pipelineStore.setError(`MediaPipe Initialization Failed: ${err}`);
+    });
+
     this.startCapture();
 
     if (this.mlWorker) {
+      // Get the absolute URL for the wasm directory in the extension
+      const wasmBaseUrl = (globalThis as any).chrome?.runtime?.getURL('wasm') || '/wasm';
+      
       this.mlWorker.postMessage({
-        type: "ML_START",
-        payload: {
+        type: 'ML_START',
+        config: {
           enableLandmarks: true,
           enableSLR: true,
-          enableSTT: false,
-          confidenceThreshold: 0.7,
+          enableSTT: true,
+          confidenceThreshold: 0.6,
           handDetectionConfidence: 0.6,
           poseDetectionConfidence: 0.5,
-        },
+          wasmBaseUrl: wasmBaseUrl // Pass the base URL to the worker
+        } as any,
+        timestamp: performance.now()
       });
     }
 
