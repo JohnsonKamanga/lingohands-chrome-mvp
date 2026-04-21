@@ -101,16 +101,12 @@ class ContentScriptHub {
   private frameCapturer!: FrameCapturer;
   private audioCapturer!: AudioCapturer;
   private mlWorker: Worker | null = null;
-  private avatarWorker: Worker | null = null;
-  private captionRoot: any = null;
   private isMLRunning = false;
   private shadowHost: HTMLElement | null = null;
+  private captionRoot: any = null;
   private ttsEngine!: TTSEngine;
   private pipelineStore = usePipelineStore.getState();
   private captionStore = useCaptionStore.getState();
-  private avatarOverlay: HTMLElement | null = null;
-  private avatarCanvas: HTMLCanvasElement | null = null;
-  private avatarContext: CanvasRenderingContext2D | null = null;
 
   constructor() {
     console.log("LingoHands Content Script: Initializing hub");
@@ -141,10 +137,6 @@ class ContentScriptHub {
       await this.initializeMLWorker();
       this.updateDebugIndicator("ML Worker initialized...");
 
-      // Initialize Avatar Worker
-      await this.initializeAvatarWorker();
-      this.updateDebugIndicator("Avatar Worker initialized...");
-
       // Set up message routing
       this.setupMessageRouting();
       this.updateDebugIndicator("Message routing setup...");
@@ -156,10 +148,6 @@ class ContentScriptHub {
       // Initialize TTS settings
       this.initializeTTSSettings();
       this.updateDebugIndicator("TTS settings initialized...");
-
-      // Initialize avatar overlay
-      this.initializeAvatarOverlay();
-      this.updateDebugIndicator("Avatar overlay initialized...");
 
       // Initialize caption overlay
       this.initializeCaptionOverlay();
@@ -241,68 +229,6 @@ class ContentScriptHub {
       console.error("Content Script: Failed to initialize ML Worker:", error);
       this.pipelineStore.setError(`ML Worker initialization failed: ${error}`);
       this.mlWorker = null;
-    }
-  }
-
-  private async initializeAvatarWorker(): Promise<void> {
-    try {
-      // Use blob URL to bypass CSP restrictions
-      let workerUrl: string;
-
-      if ((globalThis as any).chrome?.runtime?.getURL) {
-        const extensionUrl = (globalThis as any).chrome.runtime.getURL(
-          "workers/avatar.worker.js",
-        );
-        const response = await fetch(extensionUrl);
-        const workerCode = await response.text();
-        const blob = new Blob([workerCode], { type: "application/javascript" });
-        workerUrl = URL.createObjectURL(blob);
-      } else {
-        // Fallback for development
-        workerUrl = "../workers/avatar.worker.js";
-      }
-
-      console.log("Content Script: Avatar worker URL:", workerUrl);
-
-      this.avatarWorker = new Worker(workerUrl, {
-        type: "module",
-        name: "LingoHands-Avatar-Worker",
-      });
-
-      this.avatarWorker.onmessage = (event: MessageEvent) => {
-        this.handleAvatarWorkerMessage(event.data);
-      };
-
-      // Initialize avatar worker with matching canvas dimensions and model URL
-      const modelUrl = (globalThis as any).chrome?.runtime?.getURL(
-        "684c0f35-ba0b-48e0-ab19-db572ea748d3.glb",
-      );
-      this.avatarWorker.postMessage({
-        type: "init",
-        data: {
-          width: 256,
-          height: 256,
-          modelUrl: modelUrl,
-        },
-      });
-
-      console.log("Content Script: Avatar Worker initialized successfully");
-
-      // Add debug info
-      console.log("Content Script: Avatar worker URL:", workerUrl);
-      console.log(
-        "Content Script: Avatar worker created:",
-        !!this.avatarWorker,
-      );
-    } catch (error) {
-      console.error(
-        "Content Script: Failed to initialize Avatar Worker:",
-        error,
-      );
-      console.error(
-        "Content Script: Avatar worker error details:",
-        error instanceof Error ? error.stack : String(error),
-      );
     }
   }
 
@@ -392,80 +318,8 @@ class ContentScriptHub {
     this.captionRoot = createRoot(container);
     this.captionRoot.render(React.createElement(CaptionMount));
 
-    // Inject any required global styles into the shadow root if needed
-    // For now, we rely on inline styles in the components
-
     document.body.appendChild(this.shadowHost);
     console.log("Content Script: Caption overlay shadow host appended to body");
-
-    // Safety check: verify visibility
-    const checkVisibility = () => {
-      const rect = this.shadowHost?.getBoundingClientRect();
-      console.log("Content Script: Host visible rect:", rect);
-    };
-    setTimeout(checkVisibility, 1000);
-  }
-
-  private initializeAvatarOverlay(): void {
-    if (document.getElementById("lingohands-avatar-host")) return;
-
-    this.avatarOverlay = document.createElement("div");
-    this.avatarOverlay.id = "lingohands-avatar-host";
-
-    // Position the avatar overlay
-    Object.assign(this.avatarOverlay.style, {
-      position: "fixed",
-      top: "50px",
-      right: "50px",
-      width: "200px",
-      height: "300px",
-      backgroundColor: "rgba(0, 0, 0, 0.5)",
-      borderRadius: "10px",
-      border: "2px solid white",
-      zIndex: "2147483647",
-      overflow: "hidden",
-      pointerEvents: "auto", // Allow moving if we add that later
-    });
-
-    const canvasContainer = document.createElement("div");
-    Object.assign(canvasContainer.style, {
-      width: "100%",
-      height: "100%",
-      position: "relative",
-    });
-
-    this.avatarCanvas = document.createElement("canvas");
-    this.avatarCanvas.id = "lingohands-avatar-canvas";
-    this.avatarCanvas.width = 256;
-    this.avatarCanvas.height = 256;
-    Object.assign(this.avatarCanvas.style, {
-      width: "100%",
-      height: "100%",
-      display: "block",
-    });
-
-    this.avatarContext = this.avatarCanvas.getContext("2d");
-
-    const loadingText = document.createElement("div");
-    loadingText.id = "avatar-loading-text";
-    loadingText.textContent = "Avatar Loading...";
-    Object.assign(loadingText.style, {
-      position: "absolute",
-      top: "50%",
-      left: "50%",
-      transform: "translate(-50%, -50%)",
-      color: "white",
-      fontFamily: "Arial, sans-serif",
-      fontSize: "14px",
-      textAlign: "center",
-    });
-
-    canvasContainer.appendChild(this.avatarCanvas);
-    canvasContainer.appendChild(loadingText);
-    this.avatarOverlay.appendChild(canvasContainer);
-
-    document.body.appendChild(this.avatarOverlay);
-    console.log("Content Script: Avatar overlay appended to body");
   }
 
   private handleMLWorkerMessage(data: any): void {
@@ -620,17 +474,6 @@ class ContentScriptHub {
       case "renderResult":
         if (data.error) {
           console.error("Avatar Worker Error:", data.error);
-          this.updateAvatarLoadingText(`Error: ${data.error}`);
-        } else if (data.imageData && this.avatarCanvas && this.avatarContext) {
-          console.log(
-            "Avatar Worker: Render frame received, displaying in overlay",
-          );
-          this.displayAvatarFrame(data.imageData);
-        } else {
-          console.log(
-            "Avatar Worker: Render result received but no image data",
-          );
-          this.updateAvatarLoadingText("Avatar Ready (No Frame)");
         }
         break;
       default:
@@ -666,64 +509,7 @@ class ContentScriptHub {
   // }
 
   private forwardToAvatarWorker(type: string, payload: any): void {
-    if (this.avatarWorker) {
-      console.log(
-        "Content Script: Forwarding to avatar worker:",
-        type,
-        payload,
-      );
-      this.avatarWorker.postMessage({
-        type: type === "LANDMARK" ? "updateLandmarks" : type,
-        data: payload,
-      });
-    } else {
-      console.warn(
-        "Content Script: Avatar worker not available, cannot forward:",
-        type,
-      );
-    }
-  }
-
-  private displayAvatarFrame(imageBitmap: ImageBitmap): void {
-    if (!this.avatarCanvas || !this.avatarContext) {
-      console.warn("Avatar overlay not initialized, cannot display frame");
-      return;
-    }
-
-    try {
-      // Clear previous frame
-      this.avatarContext.clearRect(
-        0,
-        0,
-        this.avatarCanvas.width,
-        this.avatarCanvas.height,
-      );
-
-      // Draw the new frame
-      this.avatarContext.drawImage(
-        imageBitmap,
-        0,
-        0,
-        this.avatarCanvas.width,
-        this.avatarCanvas.height,
-      );
-
-      // Update loading text to show success
-      this.updateAvatarLoadingText("Avatar Rendering!");
-
-      console.log("Avatar frame displayed in overlay");
-    } catch (error) {
-      console.error("Failed to display avatar frame:", error);
-      this.updateAvatarLoadingText(`Render Error: ${error}`);
-    }
-  }
-
-  private updateAvatarLoadingText(text: string): void {
-    const loadingText = document.getElementById("avatar-loading-text");
-    if (loadingText) {
-      loadingText.textContent = text;
-      console.log("Avatar loading text updated:", text);
-    }
+    // Avatar worker disabled for manual overlay cleanup
   }
 
   private handleTabActivation(payload: any): void {
@@ -750,20 +536,8 @@ class ContentScriptHub {
       this.mlWorker = null;
     }
 
-    if (this.avatarWorker) {
-      this.avatarWorker.terminate();
-    }
-
-    if (this.captionRoot) {
-      this.captionRoot.unmount();
-    }
-
     if (this.shadowHost) {
       this.shadowHost.remove();
-    }
-
-    if (this.avatarOverlay) {
-      this.avatarOverlay.remove();
     }
 
     // Reset pipeline state

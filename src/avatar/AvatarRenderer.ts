@@ -32,7 +32,7 @@ export class AvatarRenderer {
 
     // Set up camera
     this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    this.camera.position.set(0, 1.6, 2.5);
+    this.camera.position.set(0, 1.6, 3.5);
     this.camera.lookAt(0, 1.2, 0);
 
     // Feature detection for OffscreenCanvas
@@ -150,9 +150,9 @@ export class AvatarRenderer {
 
       // Optimize renderer settings
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      const width = canvas instanceof OffscreenCanvas ? canvas.width : 640;
-      const height = canvas instanceof OffscreenCanvas ? canvas.height : 480;
-      this.renderer.setSize(width, height);
+      const width = canvas.width;
+      const height = canvas.height;
+      this.renderer.setSize(width, height, false);
       this.renderer.setClearColor(0x000000, 0); // Transparent background
 
       console.log("AvatarRenderer: WebGL renderer initialized successfully");
