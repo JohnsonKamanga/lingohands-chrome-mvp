@@ -7,12 +7,12 @@ export interface ModelInfo {
   id: string;
   name: string;
   description: string;
-  type: 'onnx' | 'wasm' | 'json';
+  type: "onnx" | "wasm" | "json";
   url: string;
   size: number;
   hash: string;
   required: boolean;
-  category: 'recognition' | 'avatar' | 'tts';
+  category: "recognition" | "avatar" | "tts";
 }
 
 export interface ModelManifest {
@@ -37,17 +37,21 @@ export interface ModelLoadOptions {
 export class ModelLoadError extends Error {
   constructor(
     message: string,
-    public readonly code: 'NETWORK_ERROR' | 'HASH_MISMATCH' | 'ABORTED' | 'NOT_FOUND',
-    public readonly modelId?: string
+    public readonly code:
+      | "NETWORK_ERROR"
+      | "HASH_MISMATCH"
+      | "ABORTED"
+      | "NOT_FOUND",
+    public readonly modelId?: string,
   ) {
     super(message);
-    this.name = 'ModelLoadError';
+    this.name = "ModelLoadError";
   }
 }
 
 class IndexedDBCache {
-  private static readonly DB_NAME = 'LingoHandsModels';
-  private static readonly STORE_NAME = 'models';
+  private static readonly DB_NAME = "LingoHandsModels";
+  private static readonly STORE_NAME = "models";
   private static readonly VERSION = 1;
 
   private db: IDBDatabase | null = null;
@@ -56,7 +60,10 @@ class IndexedDBCache {
     if (this.db) return;
 
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(IndexedDBCache.DB_NAME, IndexedDBCache.VERSION);
+      const request = indexedDB.open(
+        IndexedDBCache.DB_NAME,
+        IndexedDBCache.VERSION,
+      );
 
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
@@ -68,8 +75,8 @@ class IndexedDBCache {
         const db = request.result;
         if (!db.objectStoreNames.contains(IndexedDBCache.STORE_NAME)) {
           const store = db.createObjectStore(IndexedDBCache.STORE_NAME);
-          store.createIndex('hash', 'hash', { unique: false });
-          store.createIndex('timestamp', 'timestamp', { unique: false });
+          store.createIndex("hash", "hash", { unique: false });
+          store.createIndex("timestamp", "timestamp", { unique: false });
         }
       };
     });
@@ -77,10 +84,13 @@ class IndexedDBCache {
 
   async get(modelId: string): Promise<ArrayBuffer | null> {
     await this.init();
-    if (!this.db) throw new Error('Database not initialized');
+    if (!this.db) throw new Error("Database not initialized");
 
     return new Promise((resolve, reject) => {
-      const transaction = this.db!.transaction([IndexedDBCache.STORE_NAME], 'readonly');
+      const transaction = this.db!.transaction(
+        [IndexedDBCache.STORE_NAME],
+        "readonly",
+      );
       const store = transaction.objectStore(IndexedDBCache.STORE_NAME);
       const request = store.get(modelId);
 
@@ -98,18 +108,21 @@ class IndexedDBCache {
 
   async put(modelId: string, data: ArrayBuffer, hash: string): Promise<void> {
     await this.init();
-    if (!this.db) throw new Error('Database not initialized');
+    if (!this.db) throw new Error("Database not initialized");
 
     return new Promise((resolve, reject) => {
-      const transaction = this.db!.transaction([IndexedDBCache.STORE_NAME], 'readwrite');
+      const transaction = this.db!.transaction(
+        [IndexedDBCache.STORE_NAME],
+        "readwrite",
+      );
       const store = transaction.objectStore(IndexedDBCache.STORE_NAME);
-      
+
       const entry = {
         id: modelId,
         data,
         hash,
         timestamp: Date.now(),
-        size: data.byteLength
+        size: data.byteLength,
       };
 
       const request = store.put(entry);
@@ -120,10 +133,13 @@ class IndexedDBCache {
 
   async delete(modelId: string): Promise<void> {
     await this.init();
-    if (!this.db) throw new Error('Database not initialized');
+    if (!this.db) throw new Error("Database not initialized");
 
     return new Promise((resolve, reject) => {
-      const transaction = this.db!.transaction([IndexedDBCache.STORE_NAME], 'readwrite');
+      const transaction = this.db!.transaction(
+        [IndexedDBCache.STORE_NAME],
+        "readwrite",
+      );
       const store = transaction.objectStore(IndexedDBCache.STORE_NAME);
       const request = store.delete(modelId);
 
@@ -134,10 +150,13 @@ class IndexedDBCache {
 
   async clear(): Promise<void> {
     await this.init();
-    if (!this.db) throw new Error('Database not initialized');
+    if (!this.db) throw new Error("Database not initialized");
 
     return new Promise((resolve, reject) => {
-      const transaction = this.db!.transaction([IndexedDBCache.STORE_NAME], 'readwrite');
+      const transaction = this.db!.transaction(
+        [IndexedDBCache.STORE_NAME],
+        "readwrite",
+      );
       const store = transaction.objectStore(IndexedDBCache.STORE_NAME);
       const request = store.clear();
 
@@ -149,15 +168,20 @@ class IndexedDBCache {
 
 class CryptoHashVerifier {
   static async computeSHA256(buffer: ArrayBuffer): Promise<string> {
-    const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+    const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
     const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    const hashHex = hashArray
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
     return `sha256:${hashHex}`;
   }
 
-  static async verifyHash(buffer: ArrayBuffer, expectedHash: string): Promise<boolean> {
-    if (!expectedHash.startsWith('sha256:')) {
-      throw new Error('Expected hash format is sha256:hex');
+  static async verifyHash(
+    buffer: ArrayBuffer,
+    expectedHash: string,
+  ): Promise<boolean> {
+    if (!expectedHash.startsWith("sha256:")) {
+      throw new Error("Expected hash format is sha256:hex");
     }
 
     const actualHash = await this.computeSHA256(buffer);
@@ -169,16 +193,23 @@ export class ModelStore {
   private static instance: ModelStore;
   private cache: IndexedDBCache;
   private manifest: ModelManifest | null = null;
-  private manifestUrl: string;
+  private baseUrl: string = "";
 
   private constructor() {
     this.cache = new IndexedDBCache();
     try {
-      this.manifestUrl = (typeof chrome !== 'undefined' && chrome.runtime) 
-        ? chrome.runtime.getURL('models/manifest.json') 
-        : 'models/manifest.json';
+      // Try to initialize with extension base URL if available
+      if (
+        typeof chrome !== "undefined" &&
+        chrome.runtime &&
+        chrome.runtime.getURL
+      ) {
+        this.baseUrl = chrome.runtime.getURL("");
+      }
     } catch (e) {
-      this.manifestUrl = 'models/manifest.json';
+      console.warn(
+        "ModelStore: Could not determine extension base URL automatically",
+      );
     }
   }
 
@@ -189,49 +220,70 @@ export class ModelStore {
     return ModelStore.instance;
   }
 
+  /**
+   * Sets the base URL for model and manifest loading.
+   * Useful in workers where chrome.runtime.getURL might not be available.
+   */
+  setBaseUrl(url: string): void {
+    this.baseUrl = url.endsWith("/") ? url : url + "/";
+    console.log(`ModelStore: Base URL set to ${this.baseUrl}`);
+    // Clear manifest to force reload from new base URL
+    this.manifest = null;
+  }
+
+  getBaseUrl(): string {
+    return this.baseUrl;
+  }
+
+  private get manifestUrl(): string {
+    return this.baseUrl + "models/manifest.json";
+  }
+
   async loadManifest(): Promise<ModelManifest> {
     if (this.manifest) return this.manifest;
 
     try {
+      console.log(`ModelStore: Loading manifest from ${this.manifestUrl}`);
       const response = await fetch(this.manifestUrl);
       if (!response.ok) {
         throw new ModelLoadError(
-          `Failed to load manifest: ${response.statusText}`,
-          'NETWORK_ERROR'
+          `Failed to load manifest: ${response.statusText} (${response.status}) at ${this.manifestUrl}`,
+          "NETWORK_ERROR",
         );
       }
 
-      this.manifest = await response.json();
-      return this.manifest;
+      const manifest = await response.json();
+      this.manifest = manifest;
+      return manifest;
     } catch (error) {
       if (error instanceof ModelLoadError) throw error;
       throw new ModelLoadError(
-        `Failed to load manifest: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        'NETWORK_ERROR'
+        `Failed to load manifest at ${this.manifestUrl}: ${error instanceof Error ? error.message : "Unknown error"}`,
+        "NETWORK_ERROR",
       );
     }
   }
 
   async getModelInfo(modelId: string): Promise<ModelInfo | null> {
     const manifest = await this.loadManifest();
-    return manifest.models.find(model => model.id === modelId) || null;
+    return manifest.models.find((model) => model.id === modelId) || null;
   }
 
   private async fetchWithProgress(
     url: string,
-    options: ModelLoadOptions = {}
+    options: ModelLoadOptions = {},
   ): Promise<ArrayBuffer> {
     const { signal, onProgress } = options;
 
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('GET', url, true);
-      xhr.responseType = 'arraybuffer';
+      xhr.open("GET", url, true);
+      xhr.responseType = "arraybuffer";
 
       if (signal) {
-        signal.addEventListener('abort', () => {
+        signal.addEventListener("abort", () => {
           xhr.abort();
-          reject(new ModelLoadError('Download aborted', 'ABORTED'));
+          reject(new ModelLoadError("Download aborted", "ABORTED"));
         });
       }
 
@@ -240,7 +292,7 @@ export class ModelStore {
           const progress: DownloadProgress = {
             loaded: event.loaded,
             total: event.total,
-            percentage: Math.round((event.loaded / event.total) * 100)
+            percentage: Math.round((event.loaded / event.total) * 100),
           };
           onProgress(progress);
         }
@@ -250,25 +302,27 @@ export class ModelStore {
         if (xhr.status >= 200 && xhr.status < 300) {
           resolve(xhr.response);
         } else {
-          reject(new ModelLoadError(
-            `HTTP ${xhr.status}: ${xhr.statusText}`,
-            'NETWORK_ERROR'
-          ));
+          reject(
+            new ModelLoadError(
+              `HTTP ${xhr.status}: ${xhr.statusText}`,
+              "NETWORK_ERROR",
+            ),
+          );
         }
       };
 
       xhr.onerror = () => {
-        reject(new ModelLoadError(
-          'Network error occurred',
-          'NETWORK_ERROR'
-        ));
+        reject(new ModelLoadError("Network error occurred", "NETWORK_ERROR"));
       };
 
       xhr.send();
     });
   }
 
-  async get(modelId: string, options: ModelLoadOptions = {}): Promise<ArrayBuffer> {
+  async get(
+    modelId: string,
+    options: ModelLoadOptions = {},
+  ): Promise<ArrayBuffer> {
     // Check cache first
     try {
       const cachedData = await this.cache.get(modelId);
@@ -276,7 +330,10 @@ export class ModelStore {
         const modelInfo = await this.getModelInfo(modelId);
         if (modelInfo) {
           // Verify cached data hash
-          const isValid = await CryptoHashVerifier.verifyHash(cachedData, modelInfo.hash);
+          const isValid = await CryptoHashVerifier.verifyHash(
+            cachedData,
+            modelInfo.hash,
+          );
           if (isValid) {
             return cachedData;
           } else {
@@ -286,7 +343,10 @@ export class ModelStore {
         }
       }
     } catch (error) {
-      console.warn('Cache check failed, proceeding with bundled model check:', error);
+      console.warn(
+        "Cache check failed, proceeding with bundled model check:",
+        error,
+      );
     }
 
     // Try bundled model first
@@ -296,13 +356,16 @@ export class ModelStore {
         const modelInfo = await this.getModelInfo(modelId);
         if (modelInfo) {
           // Verify bundled data hash
-          const isValid = await CryptoHashVerifier.verifyHash(bundledData, modelInfo.hash);
+          const isValid = await CryptoHashVerifier.verifyHash(
+            bundledData,
+            modelInfo.hash,
+          );
           if (isValid) {
             // Cache the verified bundled data
             try {
               await this.cache.put(modelId, bundledData, modelInfo.hash);
             } catch (cacheError) {
-              console.warn('Failed to cache bundled model:', cacheError);
+              console.warn("Failed to cache bundled model:", cacheError);
             }
             return bundledData;
           } else {
@@ -311,7 +374,10 @@ export class ModelStore {
         }
       }
     } catch (error) {
-      console.warn('Bundled model check failed, proceeding with network fetch:', error);
+      console.warn(
+        "Bundled model check failed, proceeding with network fetch:",
+        error,
+      );
     }
 
     // Fetch from network as fallback
@@ -319,21 +385,28 @@ export class ModelStore {
     if (!modelInfo) {
       throw new ModelLoadError(
         `Model not found: ${modelId}`,
-        'NOT_FOUND',
-        modelId
+        "NOT_FOUND",
+        modelId,
       );
     }
 
     try {
-      const data = await this.fetchWithProgress(modelInfo.url, options);
+      const absoluteUrl =
+        modelInfo.url.startsWith("http") ||
+        modelInfo.url.startsWith("chrome-extension")
+          ? modelInfo.url
+          : this.baseUrl + modelInfo.url;
+
+      console.log(`ModelStore: Fetching model ${modelId} from ${absoluteUrl}`);
+      const data = await this.fetchWithProgress(absoluteUrl, options);
 
       // Verify hash
       const isValid = await CryptoHashVerifier.verifyHash(data, modelInfo.hash);
       if (!isValid) {
         throw new ModelLoadError(
           `Hash verification failed for model: ${modelId}`,
-          'HASH_MISMATCH',
-          modelId
+          "HASH_MISMATCH",
+          modelId,
         );
       }
 
@@ -341,7 +414,7 @@ export class ModelStore {
       try {
         await this.cache.put(modelId, data, modelInfo.hash);
       } catch (cacheError) {
-        console.warn('Failed to cache model:', cacheError);
+        console.warn("Failed to cache model:", cacheError);
         // Continue even if caching fails
       }
 
@@ -349,9 +422,9 @@ export class ModelStore {
     } catch (error) {
       if (error instanceof ModelLoadError) throw error;
       throw new ModelLoadError(
-        `Failed to load model ${modelId}: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        'NETWORK_ERROR',
-        modelId
+        `Failed to load model ${modelId}: ${error instanceof Error ? error.message : "Unknown error"}`,
+        "NETWORK_ERROR",
+        modelId,
       );
     }
   }
@@ -362,8 +435,8 @@ export class ModelStore {
       const modelInfo = await this.getModelInfo(modelId);
       if (!modelInfo) return null;
 
-      let fileExtension = modelInfo.type === 'wasm' ? '.task' : '.onnx';
-      let bundledUrl = chrome.runtime.getURL(`models/${modelId}${fileExtension}`);
+      let fileExtension = modelInfo.type === "wasm" ? ".task" : ".onnx";
+      let bundledUrl = this.baseUrl + `models/${modelId}${fileExtension}`;
 
       const response = await fetch(bundledUrl);
       if (!response.ok) {
@@ -380,10 +453,12 @@ export class ModelStore {
 
   async preloadModels(
     modelIds: string[],
-    options: ModelLoadOptions = {}
+    options: ModelLoadOptions = {},
   ): Promise<void> {
     const manifest = await this.loadManifest();
-    const validModelIds = modelIds.filter(id => manifest.models.some(model => model.id === id));
+    const validModelIds = modelIds.filter((id) =>
+      manifest.models.some((model) => model.id === id),
+    );
 
     const loadPromises = validModelIds.map(async (modelId) => {
       try {

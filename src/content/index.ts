@@ -1,17 +1,16 @@
 // Content Script - Central Hub
 // LingoHands MVP - Coordinates between Meet, ML Worker, UI overlays, and Avatar Worker
 
-import { MeetObserver } from './MeetObserver';
-import { FrameCapturer } from './FrameCapturer';
-import { AudioCapturer } from './AudioCapturer';
-import * as React from 'react';
-import { createRoot } from 'react-dom/client';
-import { CaptionMount } from '../ui/overlay/CaptionMount';
-import { useCaptionStore, SignToken, WordToken } from '../store/captionStore';
-import { usePipelineStore } from '../store/pipelineStore';
-import { TTSEngine } from '../ml/TTSEngine';
-import MLWorker from '../workers/ml.worker.ts?worker&inline';
-import * as MediaPipeRunner from './MediaPipeRunner';
+import { MeetObserver } from "./MeetObserver";
+import { FrameCapturer } from "./FrameCapturer";
+import { AudioCapturer } from "./AudioCapturer";
+import * as React from "react";
+import { createRoot } from "react-dom/client";
+import { CaptionMount } from "../ui/overlay/CaptionMount";
+import { useCaptionStore, SignToken, WordToken } from "../store/captionStore";
+import { usePipelineStore } from "../store/pipelineStore";
+import { TTSEngine } from "../ml/TTSEngine";
+import MLWorker from "../workers/ml.worker.ts?worker&inline";
 
 // Fix for ReferenceError: global is not defined (Vite/Mediapipe dependency)
 (window as any).global = window;
@@ -180,36 +179,27 @@ class ContentScriptHub {
 
     this.startCapture();
     this.initializeCaptionOverlay();
-    
+
     // Set up feature detection loop
+    // Set up frame processing loop via the worker
     this.frameCapturer.setOptions({
       onFrame: (bitmap) => {
-        // We can use the frame for other things, but detection happens on the video element
-      }
+        if (this.isMLRunning && this.mlWorker) {
+          // Transfer the bitmap to the worker for on-device processing
+          this.mlWorker.postMessage(
+            {
+              type: "FRAME",
+              bitmap: bitmap,
+            },
+            [bitmap],
+          );
+        } else {
+          bitmap.close();
+        }
+      },
     });
 
-    // Update the frame capture handling to use MediaPipe on main thread
-    const videoElement = video;
-    const processFrame = () => {
-      if (!this.isMLRunning) return;
-      
-      const features = MediaPipeRunner.detectFrame(videoElement);
-      if (features && this.mlWorker) {
-        this.mlWorker.postMessage({
-          type: 'FEATURES',
-          features: features
-        });
-        
-        // Also simulate LANDMARK message structure for the avatar if needed
-        // (Optional: for backward compatibility with the avatar developers)
-      }
-      
-      if (this.isMLRunning) {
-        requestAnimationFrame(processFrame);
-      }
-    };
-    
-    requestAnimationFrame(processFrame);
+    console.log("Content Script: Frame processing delegated to worker");
   }
 
   private startCapture(): void {
@@ -270,20 +260,20 @@ class ContentScriptHub {
     console.log("Content Script: Received from ML Worker:", data.type);
 
     switch (data.type) {
-      case 'SIGN_TOKEN':
+      case "SIGN_TOKEN":
         // The worker sends { type: 'SIGN_TOKEN', sign: string }
-        this.handleSignToken({ 
-          gloss: data.sign, 
-          confidence: 1.0, 
-          timestampMs: Date.now() 
+        this.handleSignToken({
+          gloss: data.sign,
+          confidence: 1.0,
+          timestampMs: Date.now(),
         });
         break;
-      case 'WORD_TOKEN':
+      case "WORD_TOKEN":
         // The worker sends { type: 'WORD_TOKEN', word: string }
-        this.handleWordToken({ 
-          word: data.word, 
-          confidence: 1.0, 
-          timestampMs: Date.now() 
+        this.handleWordToken({
+          word: data.word,
+          confidence: 1.0,
+          timestampMs: Date.now(),
         });
         break;
       case "LANDMARK":
@@ -325,22 +315,16 @@ class ContentScriptHub {
     if (this.isMLRunning) return;
 
     this.isMLRunning = true;
-    
-    // Initialize MediaPipe on main thread
-    const wasmBaseUrl = (globalThis as any).chrome?.runtime?.getURL('wasm') || '/wasm';
-    MediaPipeRunner.initMediaPipe(wasmBaseUrl).catch(err => {
-      console.error('Content Script: Failed to initialize MediaPipe:', err);
-      this.pipelineStore.setError(`MediaPipe Initialization Failed: ${err}`);
-    });
 
     this.startCapture();
 
     if (this.mlWorker) {
       // Get the absolute URL for the wasm directory in the extension
-      const wasmBaseUrl = (globalThis as any).chrome?.runtime?.getURL('wasm') || '/wasm';
-      
+      const wasmBaseUrl =
+        (globalThis as any).chrome?.runtime?.getURL("wasm") || "/wasm";
+
       this.mlWorker.postMessage({
-        type: 'ML_START',
+        type: "ML_START",
         config: {
           enableLandmarks: true,
           enableSLR: true,
@@ -348,9 +332,9 @@ class ContentScriptHub {
           confidenceThreshold: 0.6,
           handDetectionConfidence: 0.6,
           poseDetectionConfidence: 0.5,
-          wasmBaseUrl: wasmBaseUrl // Pass the base URL to the worker
+          wasmBaseUrl: wasmBaseUrl, // Pass the base URL to the worker
         } as any,
-        timestamp: performance.now()
+        timestamp: performance.now(),
       });
     }
 
