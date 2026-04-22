@@ -28,10 +28,8 @@ const CaptionChip: React.FC<CaptionChipProps> = ({ token, onHover }) => {
     cursor: "default",
     transition: "all 0.2s ease",
     position: "relative",
-    maxWidth: "200px",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
+    maxWidth: "80vw",
+    lineHeight: "1.4",
   };
 
   const handleMouseEnter = () => onHover(token);

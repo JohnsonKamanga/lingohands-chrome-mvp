@@ -7,7 +7,7 @@ import { BPETokenizer } from "./Tokenizer";
 
 // Configuration constants
 const SAMPLE_RATE = 16000;
-const WINDOW_SAMP = 24000; // 1.5 seconds at 16kHz
+const WINDOW_SAMP = 64000; // 4.0 seconds at 16kHz
 const HOP_SAMP = 8000; // 0.5 seconds at 16kHz
 
 // Word token interface
@@ -154,7 +154,7 @@ export class STTEngine {
 
       // Run decoder in a greedy loop
       const inputIdsArray = [1n]; // SOS token
-      const maxDecodedLength = 50;
+      const maxDecodedLength = 100;
       let totalConfidence = 0;
 
       for (let step = 0; step < maxDecodedLength; step++) {
@@ -205,17 +205,18 @@ export class STTEngine {
         return [];
       }
 
-      // Quick distribution of words across the time window
-      const words = decodedText.trim().split(/\s+/);
+      // Output the entire decoded sequence as a single tracked phrase
       const avgConfidence = totalConfidence / inputIdsArray.length;
       const currentTime = Date.now();
 
-      return words.map((w, idx) => ({
-        word: w,
-        startMs: currentTime + idx * 100,
-        endMs: currentTime + (idx + 1) * 100,
-        confidence: avgConfidence,
-      }));
+      return [
+        {
+          word: decodedText.trim(),
+          startMs: currentTime,
+          endMs: currentTime + (WINDOW_SAMP / SAMPLE_RATE) * 1000,
+          confidence: avgConfidence,
+        },
+      ];
     } catch (error) {
       console.error("Moonshine inference failed:", error);
       return [];
