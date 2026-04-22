@@ -3,6 +3,7 @@
 
 import { InferenceSession, Tensor } from "onnxruntime-web";
 import { modelStore } from "./ModelStore";
+import { BPETokenizer } from "./Tokenizer";
 
 // Configuration constants
 const SAMPLE_RATE = 16000;
@@ -17,16 +18,6 @@ export interface WordToken {
   confidence: number;
 }
 
-// Moonshine inference result interface
-interface MoonshineResult {
-  words: Array<{
-    word: string;
-    start: number;
-    end: number;
-    confidence: number;
-  }>;
-}
-
 export class STTEngine {
   private encoder: InferenceSession | null = null;
   private decoder: InferenceSession | null = null;
@@ -37,6 +28,7 @@ export class STTEngine {
   private isInitialized = false;
   private totalSamplesProcessed: number;
   private lastInferenceTime: number;
+  private tokenizer = new BPETokenizer();
 
   constructor() {
     this.ringBuffer = new Float32Array(WINDOW_SAMP);
@@ -76,6 +68,10 @@ export class STTEngine {
         enableCpuMemArena: true,
         enableMemPattern: true,
       });
+
+      await this.tokenizer.load(
+        modelStore.getBaseUrl() + "models/tokenizer.json",
+      );
 
       this.isInitialized = true;
       console.log("STT engine initialized successfully");
@@ -156,110 +152,74 @@ export class STTEngine {
       // Get encoder output
       const encoderOutput = encoderOutputs.last_hidden_state;
 
-      // Create input_ids for decoder (SOS token placeholder)
-      // Usually Moonshine uses a specific SOS token, for now we send a single token tensor
-      const inputIds = new Tensor("int64", BigInt64Array.from([1n]), [1, 1]);
+      // Run decoder in a greedy loop
+      const inputIdsArray = [1n]; // SOS token
+      const maxDecodedLength = 50;
+      let totalConfidence = 0;
 
-      // Run decoder
-      const decoderFeeds = {
-        input_ids: inputIds,
-        encoder_hidden_states: encoderOutput,
-      };
-      const decoderOutputs = await this.decoder.run(decoderFeeds);
+      for (let step = 0; step < maxDecodedLength; step++) {
+        const inputIds = new Tensor(
+          "int64",
+          BigInt64Array.from(inputIdsArray),
+          [1, inputIdsArray.length],
+        );
 
-      // Get decoder output
-      const logits = decoderOutputs.logits;
+        const decoderFeeds = {
+          input_ids: inputIds,
+          encoder_hidden_states: encoderOutput, // Reusing encoder state
+        };
+        const decoderOutputs = await this.decoder.run(decoderFeeds);
 
-      // Process tokens into word tokens
-      return this.processTokensToWords(logits.data as Float32Array);
+        // Logits dimensions: [1, seq_length, vocab_size]
+        const logits = decoderOutputs.logits.data as Float32Array;
+        const dims = decoderOutputs.logits.dims;
+        const seqLen = Number(dims[1]);
+        const vocabSize = Number(dims[2]);
+        const offset = (seqLen - 1) * vocabSize;
+
+        let maxVal = -Infinity;
+        let maxIdx = -1;
+        for (let i = 0; i < vocabSize; i++) {
+          const val = logits[offset + i];
+          if (val > maxVal) {
+            maxVal = val;
+            maxIdx = i;
+          }
+        }
+
+        totalConfidence += 1.0;
+
+        if (maxIdx === 2) {
+          // EOS token
+          break;
+        }
+
+        inputIdsArray.push(BigInt(maxIdx));
+      }
+
+      // Decode the generated token IDs starting after SOS
+      const generatedIds = inputIdsArray.slice(1).map(Number);
+      const decodedText = this.tokenizer.decode(generatedIds);
+
+      if (!decodedText || decodedText.trim() === "") {
+        return [];
+      }
+
+      // Quick distribution of words across the time window
+      const words = decodedText.trim().split(/\s+/);
+      const avgConfidence = totalConfidence / inputIdsArray.length;
+      const currentTime = Date.now();
+
+      return words.map((w, idx) => ({
+        word: w,
+        startMs: currentTime + idx * 100,
+        endMs: currentTime + (idx + 1) * 100,
+        confidence: avgConfidence,
+      }));
     } catch (error) {
       console.error("Moonshine inference failed:", error);
       return [];
     }
-  }
-
-  /**
-   * Process model output tokens into word tokens with timestamps
-   */
-  private processTokensToWords(tokens: Float32Array): WordToken[] {
-    // This is a simplified token-to-word conversion
-    // In a real implementation, this would use the model's tokenizer
-    // and proper alignment algorithms
-
-    const words: WordToken[] = [];
-    const currentTime = Date.now();
-
-    // Mock word extraction based on token patterns
-    // This would be replaced with actual tokenization logic
-    const mockWords = this.extractMockWords(tokens);
-
-    for (const mockWord of mockWords) {
-      words.push({
-        word: mockWord.text,
-        startMs: currentTime + mockWord.startOffset,
-        endMs: currentTime + mockWord.endOffset,
-        confidence: mockWord.confidence,
-      });
-    }
-
-    return words;
-  }
-
-  /**
-   * Mock word extraction for demonstration
-   * In production, this would use actual tokenizer and alignment
-   */
-  private extractMockWords(tokens: Float32Array): Array<{
-    text: string;
-    startOffset: number;
-    endOffset: number;
-    confidence: number;
-  }> {
-    // Simple mock implementation that creates words based on token patterns
-    const words = [];
-    let currentWord = "";
-    let wordStart = 0;
-    let maxTokenValue = 0;
-
-    for (let i = 0; i < Math.min(tokens.length, 100); i++) {
-      const tokenValue = tokens[i];
-      maxTokenValue = Math.max(maxTokenValue, Math.abs(tokenValue));
-
-      // Mock token to character mapping (simplified)
-      if (tokenValue > 0.1) {
-        if (currentWord === "") {
-          wordStart = i;
-        }
-        // Map token value to character (mock)
-        const charCode = (Math.floor(tokenValue * 100) % 26) + 97; // a-z
-        currentWord += String.fromCharCode(charCode);
-      } else if (currentWord.length > 0) {
-        // Word ended
-        if (currentWord.length >= 2) {
-          // Filter out very short words
-          words.push({
-            text: currentWord,
-            startOffset: Math.floor((wordStart / SAMPLE_RATE) * 1000),
-            endOffset: Math.floor((i / SAMPLE_RATE) * 1000),
-            confidence: Math.min(0.95, maxTokenValue),
-          });
-        }
-        currentWord = "";
-        maxTokenValue = 0;
-      }
-    }
-
-    // Add last word if it exists
-    if (currentWord.length >= 2) {
-      words.push({
-        text: currentWord,
-        startOffset: Math.floor((wordStart / SAMPLE_RATE) * 1000),
-        endOffset: Math.floor((tokens.length / SAMPLE_RATE) * 1000),
-        confidence: Math.min(0.95, maxTokenValue),
-      });
-    }
-
-    return words;
   }
 
   /**
