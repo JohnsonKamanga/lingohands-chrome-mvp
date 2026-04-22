@@ -1,13 +1,14 @@
 // Google Meet DOM Observer
-// LingoHands MVP - Resilient local video tile detection
+// LingoHands MVP - Resilient remote video tile detection
 
-import selectorsData from './selectors.json';
+import selectorsData from "./selectors.json";
 
 export interface MeetSelectors {
   version: string;
   lastUpdated: string;
   selectors: {
     localTile: string[];
+    remoteTile: string[];
     videoElement: string[];
     tileContainer: string[];
   };
@@ -31,11 +32,9 @@ export class MeetObserver {
 
   constructor() {}
 
-  private loadSelectors(): void {}
-
   public async start(onTileReady: TileReadyCallback): Promise<void> {
     if (this.isRunning) {
-      console.warn('MeetObserver: Already running');
+      console.warn("MeetObserver: Already running");
       return;
     }
 
@@ -50,15 +49,15 @@ export class MeetObserver {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-self-name', 'data-requested-participant-id', 'data-self-id']
+      attributeFilter: ["data-participant-id", "data-self-name", "jsname"],
     });
 
     this.checkInterval = window.setInterval(() => {
-      this.checkForLocalVideo();
+      this.checkForRemoteVideo();
     }, 500);
 
-    this.checkForLocalVideo();
-    console.log('MeetObserver: Started');
+    this.checkForRemoteVideo();
+    console.log("MeetObserver: Started capturing remote video tiles");
   }
 
   public stop(): void {
@@ -77,41 +76,74 @@ export class MeetObserver {
 
   private handleMutations(mutations: MutationRecord[]): void {
     for (const mutation of mutations) {
-      if (mutation.type === 'attributes' && mutation.target instanceof HTMLElement) {
-        if (this.isLocalTileElement(mutation.target)) {
-          this.checkTileForVideo(mutation.target);
-        }
-      }
-      if (mutation.type === 'childList') {
-        mutation.addedNodes.forEach(node => {
-          if (node instanceof HTMLElement) this.checkNodeForLocalVideo(node);
+      if (mutation.type === "childList") {
+        mutation.addedNodes.forEach((node) => {
+          if (node instanceof HTMLElement) this.checkNodeForRemoteVideo(node);
         });
       }
     }
   }
 
   private isLocalTileElement(element: HTMLElement): boolean {
-    const all = [...this.selectors.selectors.localTile, ...this.selectors.fallback.classBased];
-    return all.some(s => element.matches(s));
+    const all = [
+      ...this.selectors.selectors.localTile,
+      ...this.selectors.fallback.classBased,
+    ];
+    return all.some((s) => element.matches(s));
   }
 
-  private checkNodeForLocalVideo(node: HTMLElement): void {
+  private checkNodeForRemoteVideo(node: HTMLElement): void {
     if (this.isLocalTileElement(node)) {
-      this.checkTileForVideo(node);
+      return; // Ignore local video additions
+    }
+
+    // Check if the node itself is a video
+    if (node.tagName === "VIDEO" && node instanceof HTMLVideoElement) {
+      if (!this.isInsideLocalTile(node)) {
+        this.checkTileForVideo(node.parentElement || node);
+      }
       return;
     }
-    this.selectors.selectors.localTile.forEach(s => {
-      node.querySelectorAll(s).forEach(tile => {
-        if (tile instanceof HTMLElement) this.checkTileForVideo(tile);
+
+    // Otherwise, hunt inside the node
+    this.selectors.selectors.videoElement.forEach((s) => {
+      node.querySelectorAll(s).forEach((video) => {
+        if (
+          video instanceof HTMLVideoElement &&
+          !this.isInsideLocalTile(video)
+        ) {
+          this.checkTileForVideo(video.parentElement || video);
+        }
       });
     });
   }
 
+  private isInsideLocalTile(element: HTMLElement): boolean {
+    const all = [
+      ...this.selectors.selectors.localTile,
+      ...this.selectors.fallback.classBased,
+    ];
+    return all.some((s) => element.closest(s) !== null);
+  }
+
   private checkTileForVideo(tile: HTMLElement): void {
     if (!this.onTileReady) return;
+
+    // Check if tile itself is video
+    if (tile.tagName === "VIDEO" && tile instanceof HTMLVideoElement) {
+      if (this.isValidVideoElement(tile)) {
+        this.handleVideoFound(tile);
+        return;
+      }
+    }
+
     for (const selector of this.selectors.selectors.videoElement) {
       const video = tile.querySelector(selector) as HTMLVideoElement;
-      if (video && this.isValidVideoElement(video)) {
+      if (
+        video &&
+        this.isValidVideoElement(video) &&
+        !this.isInsideLocalTile(video)
+      ) {
         this.handleVideoFound(video);
         return;
       }
@@ -119,7 +151,7 @@ export class MeetObserver {
   }
 
   private isValidVideoElement(video: HTMLVideoElement): boolean {
-    if (video.dataset.lhAttached === '1') return false;
+    if (video.dataset.lhAttached === "1") return false;
     if (!video.src && !video.srcObject && !video.currentSrc) return false;
     if (video.videoWidth === 0 || video.videoHeight === 0) return false;
     if (this.lastVideoElement.has(video)) return false;
@@ -128,28 +160,24 @@ export class MeetObserver {
 
   private handleVideoFound(video: HTMLVideoElement): void {
     if (!this.onTileReady) return;
-    video.dataset.lhAttached = '1';
+    video.dataset.lhAttached = "1";
     this.lastVideoElement.set(video, true);
-    console.log('MeetObserver: Found video', video);
+    console.log("MeetObserver: Found REMOTE video feed", video);
     try {
       this.onTileReady(video);
     } catch (e) {
-      console.error('MeetObserver: Callback error', e);
+      console.error("MeetObserver: Callback error", e);
     }
   }
 
-  private checkForLocalVideo(): void {
+  private checkForRemoteVideo(): void {
     if (!this.isRunning) return;
-    const all = [...this.selectors.selectors.localTile, ...this.selectors.fallback.classBased];
-    all.forEach(s => {
-      document.querySelectorAll(s).forEach(tile => {
-        if (tile instanceof HTMLElement) this.checkTileForVideo(tile);
-      });
-    });
 
     if (!this.lastVideoElement.has(null as any)) {
-      const activeVideo = Array.from(document.querySelectorAll('video'))
-        .find(v => v.videoWidth > 0 && v.readyState >= 2);
+      const activeVideo = Array.from(document.querySelectorAll("video")).find(
+        (v) =>
+          v.videoWidth > 0 && v.readyState >= 2 && !this.isInsideLocalTile(v),
+      );
       if (activeVideo && this.isValidVideoElement(activeVideo)) {
         this.handleVideoFound(activeVideo);
       }

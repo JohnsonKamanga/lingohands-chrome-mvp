@@ -11,23 +11,21 @@ export interface AudioCapturerOptions {
 
 export class AudioCapturer {
   private audioContext: AudioContext | null = null;
-  private mediaStream: MediaStream | null = null;
-  private sourceNode: MediaStreamAudioSourceNode | null = null;
+  private sourceNodes: Map<HTMLAudioElement, AudioNode> = new Map();
   private workletNode: AudioWorkletNode | null = null;
+  private observer: MutationObserver | null = null;
   private isCapturing = false;
   private sampleRate: number;
   private channelCount: number;
-  private bufferSize: number;
-  private onAudioChunkCallback: ((samples: Float32Array, timestamp: number) => void) | null = null;
-  private onErrorCallback: ((error: Error) => void) | null = null;
+  private onAudioChunkCallback:
+    | ((samples: Float32Array, timestamp: number) => void)
+    | null = null;
   private mlWorkerPort: MessagePort | null = null;
 
   constructor(options: AudioCapturerOptions = {}) {
     this.sampleRate = options.sampleRate || 16000;
     this.channelCount = options.channelCount || 1;
-    this.bufferSize = options.bufferSize || 4096;
     this.onAudioChunkCallback = options.onAudioChunk || null;
-    this.onErrorCallback = options.onError || null;
   }
 
   public setMLWorkerPort(port: MessagePort): void {
@@ -38,12 +36,11 @@ export class AudioCapturer {
     if (this.isCapturing) return;
     try {
       await this.initializeAudioContext();
-      await this.initializeMediaStream();
       await this.setupAudioProcessing();
       this.isCapturing = true;
-      console.log('AudioCapturer: Started');
+      console.log("AudioCapturer: Started");
     } catch (error) {
-      console.error('AudioCapturer: Failed to start:', error);
+      console.error("AudioCapturer: Failed to start:", error);
       this.cleanup();
       throw error;
     }
@@ -57,22 +54,12 @@ export class AudioCapturer {
 
   private async initializeAudioContext(): Promise<void> {
     this.audioContext = new AudioContext({ sampleRate: this.sampleRate });
-    if (this.audioContext.state === 'suspended') await this.audioContext.resume();
-  }
-
-  private async initializeMediaStream(): Promise<void> {
-    this.mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        sampleRate: this.sampleRate,
-        channelCount: this.channelCount,
-        echoCancellation: true,
-        noiseSuppression: true
-      }
-    });
+    if (this.audioContext.state === "suspended")
+      await this.audioContext.resume();
   }
 
   private async setupAudioProcessing(): Promise<void> {
-    if (!this.audioContext || !this.mediaStream) throw new Error('Not initialized');
+    if (!this.audioContext) throw new Error("Not initialized");
 
     const workletCode = `
       class LHAudioProcessor extends AudioWorkletProcessor {
@@ -106,38 +93,132 @@ export class AudioCapturer {
       registerProcessor('lh-audio-processor', LHAudioProcessor);
     `;
 
-    const blob = new Blob([workletCode], { type: 'application/javascript' });
+    const blob = new Blob([workletCode], { type: "application/javascript" });
     const url = URL.createObjectURL(blob);
     await this.audioContext.audioWorklet.addModule(url);
     URL.revokeObjectURL(url);
 
-    this.sourceNode = this.audioContext.createMediaStreamSource(this.mediaStream);
-    this.workletNode = new AudioWorkletNode(this.audioContext, 'lh-audio-processor');
-    this.workletNode.port.onmessage = (event) => this.handleWorkletMessage(event);
-    this.sourceNode.connect(this.workletNode);
+    this.workletNode = new AudioWorkletNode(
+      this.audioContext,
+      "lh-audio-processor",
+      {
+        numberOfInputs: 1,
+        numberOfOutputs: 1, // Output needed to connect to destination
+        channelCount: this.channelCount,
+      },
+    );
+    this.workletNode.port.onmessage = (event) =>
+      this.handleWorkletMessage(event);
+
+    // Do NOT connect to destination directly here unless we want to bypass the rest.
+    // MediaElementAudioSourceNode -> LHAudioProcessor -> Context.destination (so we can hear it too)
     this.workletNode.connect(this.audioContext.destination);
+
+    this.startDOMObservation();
+  }
+
+  private startDOMObservation(): void {
+    // 1. Attach to existing audio elements
+    const elements = document.querySelectorAll("audio");
+    elements.forEach((audio) => this.attachAudioElement(audio));
+
+    // 2. Observe DOM for new audio elements
+    this.observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        mutation.addedNodes.forEach((node) => {
+          if (node.nodeName === "AUDIO") {
+            this.attachAudioElement(node as HTMLAudioElement);
+          } else if ((node as HTMLElement).querySelectorAll) {
+            const audios = (node as HTMLElement).querySelectorAll("audio");
+            audios.forEach((audio) => this.attachAudioElement(audio));
+          }
+        });
+      });
+    });
+
+    this.observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  private attachAudioElement(audio: HTMLAudioElement): void {
+    if (!this.audioContext || !this.workletNode) return;
+    if (this.sourceNodes.has(audio)) return;
+
+    const setupSource = () => {
+      if (this.sourceNodes.has(audio)) return; // Already attached
+      if (!this.audioContext || !this.workletNode) return;
+
+      try {
+        const anyAudio = audio as any;
+        if (anyAudio.srcObject instanceof MediaStream) {
+          // Google Meet uses WebRTC MediaStreams for remote audio
+          const stream = anyAudio.srcObject as MediaStream;
+          const source = this.audioContext.createMediaStreamSource(stream);
+          source.connect(this.workletNode);
+
+          this.sourceNodes.set(audio, source);
+          console.log("AudioCapturer: Attached WebRTC MediaStream source");
+        } else if (audio.src) {
+          // Fallback for standard HTMLAudioElements
+          const source = this.audioContext.createMediaElementSource(audio);
+          source.connect(this.workletNode);
+          source.connect(this.audioContext.destination);
+
+          this.sourceNodes.set(audio, source);
+          console.log("AudioCapturer: Attached HTMLAudioElement source");
+        }
+      } catch (e) {
+        console.warn("AudioCapturer: Failed to attach audio element:", e);
+      }
+    };
+
+    // Try immediately
+    if ((audio as any).srcObject || audio.src) {
+      setupSource();
+    }
+
+    // Also wait for events in case srcObject is assigned later
+    audio.addEventListener("play", setupSource);
+    audio.addEventListener("loadedmetadata", setupSource);
   }
 
   private handleWorkletMessage(event: MessageEvent): void {
     if (!this.isCapturing) return;
     const { type, samples, timestamp } = event.data;
-    if (type === 'AUDIO_CHUNK' && samples instanceof Float32Array) {
+    if (type === "AUDIO_CHUNK" && samples instanceof Float32Array) {
       if (this.mlWorkerPort) {
-        this.mlWorkerPort.postMessage({
-          type: 'PCM',
-          samples: samples,
-          timestamp: timestamp || performance.now()
-        }, [samples.buffer]);
+        this.mlWorkerPort.postMessage(
+          {
+            type: "PCM",
+            samples: samples,
+            timestamp: timestamp || performance.now(),
+          },
+          [samples.buffer],
+        );
       }
-      if (this.onAudioChunkCallback) this.onAudioChunkCallback(samples, timestamp || performance.now());
+      if (this.onAudioChunkCallback)
+        this.onAudioChunkCallback(samples, timestamp || performance.now());
     }
   }
 
   private cleanup(): void {
-    if (this.sourceNode) { this.sourceNode.disconnect(); this.sourceNode = null; }
-    if (this.workletNode) { this.workletNode.disconnect(); this.workletNode = null; }
-    if (this.mediaStream) { this.mediaStream.getTracks().forEach(t => t.stop()); this.mediaStream = null; }
-    if (this.audioContext && this.audioContext.state !== 'closed') { this.audioContext.close(); this.audioContext = null; }
+    if (this.observer) {
+      this.observer.disconnect();
+      this.observer = null;
+    }
+    this.sourceNodes.forEach((source) => {
+      source.disconnect();
+    });
+    this.sourceNodes.clear();
+
+    if (this.workletNode) {
+      this.workletNode.disconnect();
+      this.workletNode = null;
+    }
+
+    if (this.audioContext && this.audioContext.state !== "closed") {
+      this.audioContext.close();
+      this.audioContext = null;
+    }
   }
 
   public dispose(): void {

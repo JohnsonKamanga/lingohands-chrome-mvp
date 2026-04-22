@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
-  "lastUpdated": "2026-04-20T23:46:00Z",
+  "version": "1.2.0",
+  "lastUpdated": "2026-04-22T08:44:00Z",
   "selectors": {
     "localTile": [
       "[data-self-name]",
@@ -9,23 +9,15 @@
       "div[jscontroller][data-is-muted]",
       "div[data-is-self=\"true\"]"
     ],
-    "videoElement": [
-      "video",
-      "video[data-stream]",
-      "video.p2p-video"
+    "remoteTile": [
+      "[data-participant-id]:not([data-self-name]):not([data-requested-participant-id=\"local\"])",
+      "div[jsname=\"Lp1Z8b\"]:not([data-self-name])"
     ],
-    "tileContainer": [
-      "[data-self-name] div",
-      "[data-requested-participant-id=\"local\"] div",
-      "div[jsname=\"Lp1Z8b\"]"
-    ]
+    "videoElement": ["video", "video[data-stream]", "video.p2p-video"],
+    "tileContainer": ["[data-participant-id] div", "div[jsname=\"Lp1Z8b\"]"]
   },
   "fallback": {
-    "classBased": [
-      ".local-video",
-      ".self-video",
-      ".Gv1pge"
-    ],
+    "classBased": [".local-video", ".self-video", ".Gv1pge"],
     "attributeBased": [
       "[data-is-local=\"true\"]",
       "[data-self=\"true\"]",
