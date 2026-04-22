@@ -261,20 +261,12 @@ class ContentScriptHub {
 
     switch (data.type) {
       case "SIGN_TOKEN":
-        // The worker sends { type: 'SIGN_TOKEN', sign: string }
-        this.handleSignToken({
-          gloss: data.sign,
-          confidence: 1.0,
-          timestampMs: Date.now(),
-        });
+        // The worker sends { type: 'SIGN_TOKEN', payload: SignToken }
+        this.handleSignToken(data.payload);
         break;
       case "WORD_TOKEN":
-        // The worker sends { type: 'WORD_TOKEN', word: string }
-        this.handleWordToken({
-          word: data.word,
-          confidence: 1.0,
-          timestampMs: Date.now(),
-        });
+        // The worker sends { type: 'WORD_TOKEN', payload: WordToken }
+        this.handleWordToken(data.payload);
         break;
       case "LANDMARK":
         // Avatar Stub Path: LandmarkFrame forwarded to AvatarWorker. BONE_STATE responses logged to console with TODO comment for avatar developer
