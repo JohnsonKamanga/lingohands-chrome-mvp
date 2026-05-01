@@ -2,24 +2,35 @@
   "version": "1.0.0",
   "models": [
     {
-      "id": "mediapipe_holistic",
-      "name": "MediaPipe Holistic",
+      "id": "holistic_landmarker",
+      "name": "MediaPipe Holistic Landmarker",
       "description": "Hand, face, and pose landmark detection model for real-time analysis",
       "type": "wasm",
-      "url": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/wasm/mediapipe_holistic.task",
-      "size": 9126800,
-      "hash": "sha256:placeholder",
+      "url": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+      "size": 13683609,
+      "hash": "sha256:e2dab61191e2dcd0a15f943d8e3ed1dce13c82dfa597b9dd39f562975a50c3f8",
       "required": true,
       "category": "recognition"
     },
     {
-      "id": "slr_wlasl2000_int8",
-      "name": "WLASL2000 Sign Language Recognition",
-      "description": "INT8 quantized ONNX model for American Sign Language recognition (2000 signs)",
+      "id": "sign_classifier",
+      "name": "Sign Classifier",
+      "description": "ONNX model for American Sign Language recognition",
       "type": "onnx",
-      "url": "https://placeholder-for-wlasl-model.com/slr_wlasl2000_int8.onnx",
-      "size": 15482880,
-      "hash": "sha256:636c6969ac9114e2ea81ae0ebf51ffacdc1daf23ebcb119d8573c9161b92aff8",
+      "url": "https://storage.googleapis.com/lingohands/sign_classifier.onnx",
+      "size": 480532,
+      "hash": "sha256:bba32e10fde2cc60640e0a9f50776a5962c9cd8ea556506345ce6c2ee2861ff2",
+      "required": true,
+      "category": "recognition"
+    },
+    {
+      "id": "labels",
+      "name": "Sign Labels",
+      "description": "JSON dictionary mapping model outputs to glosses",
+      "type": "json",
+      "url": "https://storage.googleapis.com/lingohands/labels.json",
+      "size": 77,
+      "hash": "sha256:0df7e579b6f0acd086f8cd052c6f87949beb10179340da3e5de5805fb9acebf3",
       "required": true,
       "category": "recognition"
     },
@@ -47,6 +58,12 @@
     }
   ],
   "totalSize": 53137164,
-  "requiredModels": ["mediapipe_holistic", "slr_wlasl2000_int8", "moonshine_tiny_int8_encoder", "moonshine_tiny_int8_decoder"],
+  "requiredModels": [
+    "holistic_landmarker",
+    "sign_classifier",
+    "labels",
+    "moonshine_tiny_int8_encoder",
+    "moonshine_tiny_int8_decoder"
+  ],
   "optionalModels": []
 }

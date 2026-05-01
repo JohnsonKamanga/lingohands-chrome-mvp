@@ -29,8 +29,8 @@
   // Some versions of MediaPipe generated code look for self.import in workers
   if (typeof (self as any).import === "undefined") {
     (self as any).import = (url: string) => {
-      if (typeof importScripts === "function") {
-        importScripts(url);
+      if (typeof (self as any).importScripts === "function") {
+        (self as any).importScripts(url);
         return Promise.resolve({});
       }
       return Promise.reject(
@@ -44,6 +44,7 @@ import { LandmarkPipeline } from "../ml/LandmarkPipeline";
 import { SLREngine } from "../ml/SLREngine";
 import { STTEngine } from "../ml/STTEngine";
 import { ContentToML, MLToContent, MLConfig } from "../types/events";
+import { env } from "onnxruntime-web";
 
 interface MLWorkerState {
   isRunning: boolean;
@@ -88,22 +89,38 @@ async function handleMLStart(message: {
     if (wasmBaseUrl) {
       const rootUrl =
         wasmBaseUrl.endsWith("/wasm") || wasmBaseUrl.endsWith("/wasm/")
-          ? wasmBaseUrl.replace(/\/wasm\/?$/, "")
-          : wasmBaseUrl;
+          ? wasmBaseUrl.replace(/\/wasm\/?$/, "/")
+          : wasmBaseUrl.endsWith("/")
+            ? wasmBaseUrl
+            : wasmBaseUrl + "/";
       console.log(`ML Worker: Setting ModelStore base URL to ${rootUrl}`);
       const { modelStore } = await import("../ml/ModelStore");
       modelStore.setBaseUrl(rootUrl);
+
+      // Explicitly tell ONNX where to find its WASM binaries so it doesn't hang fetching from Google Meet
+      env.wasm.wasmPaths = rootUrl + "node_modules/onnxruntime-web/dist/";
+      env.wasm.numThreads = 1; // Safer for web workers
+      env.wasm.proxy = false; // Don't use proxy workers inside a worker
+
+      console.log("ML Worker: ONNX Environment configured", env.wasm);
     }
+
+    console.log("ML Worker: Initializing LandmarkPipeline...");
     state.landmarkPipeline = new LandmarkPipeline();
     await state.landmarkPipeline.init();
+    console.log("ML Worker: LandmarkPipeline initialized");
 
     // Initialize SLR Engine
+    console.log("ML Worker: Initializing SLREngine...");
     state.slrEngine = new SLREngine();
     await state.slrEngine.init();
+    console.log("ML Worker: SLREngine initialized");
 
     // Initialize STT Engine
+    console.log("ML Worker: Initializing STTEngine...");
     state.sttEngine = new STTEngine();
     await state.sttEngine.init();
+    console.log("ML Worker: STTEngine initialized");
 
     state.isRunning = true;
     console.log("LingoHands ML Worker: All engines initialized");
@@ -112,7 +129,7 @@ async function handleMLStart(message: {
     console.error("Failed to initialize ML Pipeline:", error);
     broadcastToContent({
       type: "ML_ERROR",
-      message: `Initialization failed: ${error instanceof Error ? error.message : "Unknown error"}`,
+      payload: `Initialization failed: ${error instanceof Error ? error.message : "Unknown error"}`,
     });
   }
 }
@@ -186,12 +203,17 @@ async function handlePCM(message: {
   if (!state.isRunning || !state.sttEngine) return;
 
   try {
+    // console.log(`[ML Worker] Processing PCM chunk of size ${message.samples.length}`);
     const wordTokens = await state.sttEngine.feedPcm(message.samples);
 
     for (const token of wordTokens) {
       broadcastToContent({
         type: "WORD_TOKEN",
-        payload: token as any,
+        payload: {
+          word: token.word,
+          confidence: token.confidence,
+          timestampMs: token.startMs,
+        },
       });
 
       // Trigger avatar animation for words heard via voice

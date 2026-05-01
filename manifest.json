@@ -3,7 +3,7 @@
   "name": "LingoHands MVP",
   "version": "1.0.0",
   "description": "Sign language recognition and avatar rendering for Google Meet",
-  "permissions": ["storage", "offscreen", "alarms"],
+  "permissions": ["storage", "offscreen", "alarms", "activeTab", "tabCapture"],
   "host_permissions": ["https://meet.google.com/*"],
   "background": {
     "service_worker": "src/background/background.js"
@@ -15,7 +15,7 @@
     }
   ],
   "action": {
-    "default_popup": "index.html",
+    "default_popup": "popup.html",
     "default_title": "LingoHands"
   },
   "options_page": "index.html",

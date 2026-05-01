@@ -435,7 +435,12 @@ export class ModelStore {
       const modelInfo = await this.getModelInfo(modelId);
       if (!modelInfo) return null;
 
-      let fileExtension = modelInfo.type === "wasm" ? ".task" : ".onnx";
+      let fileExtension =
+        modelInfo.type === "wasm"
+          ? ".task"
+          : modelInfo.type === "json"
+            ? ".json"
+            : ".onnx";
       let bundledUrl = this.baseUrl + `models/${modelId}${fileExtension}`;
 
       const response = await fetch(bundledUrl);

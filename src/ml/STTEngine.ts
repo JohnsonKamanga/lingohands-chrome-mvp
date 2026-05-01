@@ -74,7 +74,11 @@ export class STTEngine {
       );
 
       this.isInitialized = true;
-      console.log("STT engine initialized successfully");
+      console.log("STT engine initialized successfully. Input/Output names:");
+      console.log("- Encoder inputs:", this.encoder.inputNames);
+      console.log("- Encoder outputs:", this.encoder.outputNames);
+      console.log("- Decoder inputs:", this.decoder.inputNames);
+      console.log("- Decoder outputs:", this.decoder.outputNames);
     } catch (error) {
       console.error("Failed to initialize STT engine:", error);
       throw new Error(
@@ -146,11 +150,12 @@ export class STTEngine {
       ]);
 
       // Run encoder
-      const encoderFeeds = { input_values: audioTensor };
+      const encoderFeeds = { audio_input: audioTensor };
       const encoderOutputs = await this.encoder.run(encoderFeeds);
 
-      // Get encoder output
-      const encoderOutput = encoderOutputs.last_hidden_state;
+      // Get encoder output (Moonshine Tiny's encoder output is usually named 'last_hidden_state')
+      const encoderOutput =
+        encoderOutputs.last_hidden_state || encoderOutputs.output;
 
       // Run decoder in a greedy loop
       const inputIdsArray = [1n]; // SOS token
@@ -229,6 +234,7 @@ export class STTEngine {
    * @returns Array of WordToken with timestamps
    */
   async feedPcm(samples: Float32Array): Promise<WordToken[]> {
+    console.log(`[STTEngine] Received ${samples.length} samples`);
     if (!this.isInitialized) {
       throw new Error("STT engine not initialized");
     }
@@ -245,11 +251,17 @@ export class STTEngine {
 
       // Check if we should run inference
       if (this.shouldRunInference()) {
+        console.log(
+          `[STTEngine] Running inference! bufferWritePos=${this.writePos}, totalSamples=${this.totalSamplesProcessed}`,
+        );
         // Extract window for inference
         const audioWindow = this.extractWindow();
 
         // Run Moonshine inference
         const words = await this.runMoonshineInference(audioWindow);
+        console.log(
+          `[STTEngine] Inference completed. Found ${words.length} words.`,
+        );
         results.push(...words);
 
         // Update read position (hop size)

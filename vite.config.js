@@ -24,6 +24,7 @@ function copySync(src, dest) {
 
 // https://vite.dev/config/
 export default defineConfig({
+  base: "./",
   plugins: [
     react(),
     tailwindcss(),
@@ -100,7 +101,10 @@ export default defineConfig({
   ],
   build: {
     rollupOptions: {
-      input: resolve(__dirname, "index.html"),
+      input: {
+        main: resolve(__dirname, "index.html"),
+        popup: resolve(__dirname, "popup.html"),
+      },
     },
   },
 });

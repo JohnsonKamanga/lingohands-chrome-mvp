@@ -205,9 +205,10 @@ class ContentScriptHub {
   private startCapture(): void {
     if (this.isMLRunning) {
       this.frameCapturer.start();
-      this.audioCapturer.start().catch((error) => {
-        console.error("Content Script: Failed to start audio capture:", error);
-      });
+      // Wait for TabCapture instead of starting audioCapturer automatically to avoid Chrome WebRTC silencing
+      console.log(
+        "Content Script: Frame capture started. Audio capture waiting for TabCapture authorization via popup.",
+      );
     } else {
       console.log("Content Script: ML not running, capture paused");
     }
@@ -292,6 +293,8 @@ class ContentScriptHub {
 
     switch (message.type) {
       case "ML_START":
+        console.log("Content Script: Received from background: ML_START");
+        console.log("Content Script: Requesting ML Worker start...");
         this.startMLProcessing();
         break;
       case "ML_STOP":
@@ -299,6 +302,26 @@ class ContentScriptHub {
         break;
       case "TAB_ACTIVATED":
         this.handleTabActivation(message.payload);
+        break;
+      case "DEBUG_LOG":
+        if (message.isError) {
+          console.error("[LingoHands Debug Error]", message.msg);
+        } else {
+          console.log("[LingoHands Debug]", message.msg);
+        }
+        break;
+      case "OFFSCREEN_PCM_CHUNK":
+        if (this.mlWorker && message.samples) {
+          const floatArray = new Float32Array(message.samples);
+          this.mlWorker.postMessage(
+            {
+              type: "PCM",
+              samples: floatArray,
+              timestamp: message.timestamp,
+            },
+            [floatArray.buffer],
+          );
+        }
         break;
     }
   }

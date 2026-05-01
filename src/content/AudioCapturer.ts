@@ -36,7 +36,7 @@ export class AudioCapturer {
     if (this.isCapturing) return;
     try {
       await this.initializeAudioContext();
-      await this.setupAudioProcessing();
+      await this.setupAudioProcessing(true); // Start DOM observer fallback
       this.isCapturing = true;
       console.log("AudioCapturer: Started");
     } catch (error) {
@@ -52,13 +52,45 @@ export class AudioCapturer {
     this.cleanup();
   }
 
+  public async startWithStreamId(streamId: string): Promise<void> {
+    if (this.isCapturing) return;
+    try {
+      await this.initializeAudioContext();
+      await this.setupAudioProcessing(false); // Do not start DOM observer
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          mandatory: {
+            chromeMediaSource: "tab",
+            chromeMediaSourceId: streamId,
+          },
+        } as any,
+      });
+
+      const source = this.audioContext!.createMediaStreamSource(stream);
+      source.connect(this.workletNode!);
+      // TabCapture mutes the tab natively, so we connect back to destination
+      // to let the user hear the meeting locally
+      source.connect(this.audioContext!.destination);
+
+      this.isCapturing = true;
+      console.log("AudioCapturer: Started securely with TabCapture StreamId");
+    } catch (error) {
+      console.error("AudioCapturer: Failed to start with TabCapture:", error);
+      this.cleanup();
+      throw error;
+    }
+  }
+
   private async initializeAudioContext(): Promise<void> {
     this.audioContext = new AudioContext({ sampleRate: this.sampleRate });
     if (this.audioContext.state === "suspended")
       await this.audioContext.resume();
   }
 
-  private async setupAudioProcessing(): Promise<void> {
+  private async setupAudioProcessing(
+    startDOMObserver: boolean = true,
+  ): Promise<void> {
     if (!this.audioContext) throw new Error("Not initialized");
 
     const workletCode = `
@@ -111,26 +143,32 @@ export class AudioCapturer {
       this.handleWorkletMessage(event);
 
     // Do NOT connect to destination directly here unless we want to bypass the rest.
-    // MediaElementAudioSourceNode -> LHAudioProcessor -> Context.destination (so we can hear it too)
+    // MediaElementAudioSourceNode -> LHAudioProcessor    // (The audio signal gets split: one to worklet, one to speakers)
     this.workletNode.connect(this.audioContext.destination);
 
-    this.startDOMObservation();
+    if (startDOMObserver) {
+      this.startDOMObservation();
+    }
   }
 
   private startDOMObservation(): void {
-    // 1. Attach to existing audio elements
-    const elements = document.querySelectorAll("audio");
-    elements.forEach((audio) => this.attachAudioElement(audio));
+    // 1. Attach to existing audio/video elements
+    const elements = document.querySelectorAll("audio, video");
+    elements.forEach((el) => this.attachAudioElement(el as HTMLMediaElement));
 
-    // 2. Observe DOM for new audio elements
+    // 2. Observe DOM for new media elements
     this.observer = new MutationObserver((mutations) => {
       mutations.forEach((mutation) => {
         mutation.addedNodes.forEach((node) => {
-          if (node.nodeName === "AUDIO") {
-            this.attachAudioElement(node as HTMLAudioElement);
+          if (node.nodeName === "AUDIO" || node.nodeName === "VIDEO") {
+            this.attachAudioElement(node as HTMLMediaElement);
           } else if ((node as HTMLElement).querySelectorAll) {
-            const audios = (node as HTMLElement).querySelectorAll("audio");
-            audios.forEach((audio) => this.attachAudioElement(audio));
+            const mediaEls = (node as HTMLElement).querySelectorAll(
+              "audio, video",
+            );
+            mediaEls.forEach((el) =>
+              this.attachAudioElement(el as HTMLMediaElement),
+            );
           }
         });
       });
@@ -139,7 +177,7 @@ export class AudioCapturer {
     this.observer.observe(document.body, { childList: true, subtree: true });
   }
 
-  private attachAudioElement(audio: HTMLAudioElement): void {
+  private attachAudioElement(audio: HTMLMediaElement): void {
     if (!this.audioContext || !this.workletNode) return;
     if (this.sourceNodes.has(audio)) return;
 
@@ -149,22 +187,37 @@ export class AudioCapturer {
 
       try {
         const anyAudio = audio as any;
+
+        // Skip video elements that have no audio tracks to save resources
         if (anyAudio.srcObject instanceof MediaStream) {
-          // Google Meet uses WebRTC MediaStreams for remote audio
           const stream = anyAudio.srcObject as MediaStream;
+          if (stream.getAudioTracks().length === 0) return;
+        }
+
+        if (anyAudio.srcObject instanceof MediaStream) {
+          // Google Meet uses WebRTC MediaStreams for remote audio/video
+          const stream = anyAudio.srcObject as MediaStream;
+          audio.crossOrigin = "anonymous"; // Try to force CORS bypass for Chrome
+
           const source = this.audioContext.createMediaStreamSource(stream);
           source.connect(this.workletNode);
 
           this.sourceNodes.set(audio, source);
-          console.log("AudioCapturer: Attached WebRTC MediaStream source");
+          console.log(
+            `AudioCapturer: Attached WebRTC MediaStream source from ${audio.tagName}`,
+          );
         } else if (audio.src) {
-          // Fallback for standard HTMLAudioElements
+          // Fallback for standard HTMLMediaElements
+          audio.crossOrigin = "anonymous";
+
           const source = this.audioContext.createMediaElementSource(audio);
           source.connect(this.workletNode);
           source.connect(this.audioContext.destination);
 
           this.sourceNodes.set(audio, source);
-          console.log("AudioCapturer: Attached HTMLAudioElement source");
+          console.log(
+            `AudioCapturer: Attached HTMLMediaElement source from ${audio.tagName}`,
+          );
         }
       } catch (e) {
         console.warn("AudioCapturer: Failed to attach audio element:", e);
